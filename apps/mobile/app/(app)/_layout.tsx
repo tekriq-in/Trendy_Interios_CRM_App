@@ -8,10 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
+import { PERMISSIONS } from '@ti/shared';
 import { syncOfflineQueue } from '../../src/services/sync.service';
 import type { RootState } from '../../src/store';
 import { SocketProvider, useSocket } from '../../src/context/socket.context';
-import { useLoadPermissions } from '../../src/hooks/usePermissions';
+import { useLoadPermissions, usePermissions } from '../../src/hooks/usePermissions';
 import { colors } from '../../src/theme';
 import { decodeJwt } from '../../src/utils/jwt';
 
@@ -34,6 +35,7 @@ function AppTabs() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { unreadMap } = useSocket();
+  const { can } = usePermissions();
   const totalUnread = Object.values(unreadMap).reduce((sum, n) => sum + n, 0);
 
   return (
@@ -64,6 +66,12 @@ function AppTabs() {
       <Tabs.Screen
         name="tasks/index"
         options={{ title: t('nav.tasks'), tabBarIcon: tabIcon('checkbox', 'checkbox-outline') }}
+      />
+      <Tabs.Screen
+        name="approvals/index"
+        options={can(PERMISSIONS.APPROVALS_DECIDE)
+          ? { title: 'Approvals', tabBarIcon: tabIcon('clipboard', 'clipboard-outline') }
+          : { href: null }}
       />
       <Tabs.Screen
         name="chat"

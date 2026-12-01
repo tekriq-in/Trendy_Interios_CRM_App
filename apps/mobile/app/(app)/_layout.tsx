@@ -70,7 +70,7 @@ function AppTabs() {
       <Tabs.Screen
         name="approvals/index"
         options={can(PERMISSIONS.APPROVALS_DECIDE)
-          ? { title: 'Approvals', tabBarIcon: tabIcon('clipboard', 'clipboard-outline') }
+          ? { title: t('approvals.title'), tabBarIcon: tabIcon('clipboard', 'clipboard-outline') }
           : { href: null }}
       />
       <Tabs.Screen

@@ -24,6 +24,15 @@ interface ApprovalRow {
   createdAt?: string;
 }
 
+const APPROVAL_KIND_KEYS: Record<string, string> = {
+  quotation: 'approvals.kinds.quotation',
+  order_confirmation: 'approvals.kinds.order_confirmation',
+  client_update: 'approvals.kinds.client_update',
+  drawing: 'approvals.kinds.drawing',
+  customer_sign_off: 'approvals.kinds.customer_sign_off',
+  shade_card: 'approvals.kinds.shade_card',
+};
+
 function personName(person: ApprovalRow['requestedBy']): string | undefined {
   return typeof person === 'object' && person ? person.name ?? person.email : undefined;
 }
@@ -87,9 +96,13 @@ export default function ApprovalsScreen() {
         : row));
       setRejecting(null);
       setReason('');
-      showToast(decision === 'approve' ? 'Approval approved.' : 'Approval rejected.', 'success');
+      showToast(decision === 'approve' ? t('approvals.approvedToast') : t('approvals.rejectedToast'), 'success');
     } catch (error) {
-      showToast(describeApiError(error, 'Could not update this approval. Check your connection and try again.'), 'error');
+      const errorType = describeApiError(error, '');
+      showToast(
+        errorType === 'offline' ? t('common.checkConnection') : t('approvals.updateFailed'),
+        'error',
+      );
       // The API can persist a decision before a downstream notification fails.
       // Reload so the screen reflects the server's actual status in that case.
       void load();
@@ -107,7 +120,7 @@ export default function ApprovalsScreen() {
   async function submitReject() {
     const trimmed = reason.trim();
     if (!trimmed) {
-      setRejectError('Enter a reason for rejecting this approval.');
+      setRejectError(t('approvals.rejectReasonRequired'));
       return;
     }
     if (rejecting) await decide(rejecting, 'reject', trimmed);
@@ -118,14 +131,14 @@ export default function ApprovalsScreen() {
   return (
     <View style={styles.root}>
       <Toast message={toast.message} kind={toast.kind} visible={toast.visible} onHide={hideToast} />
-      <ScreenHeader title="Approvals" />
+      <ScreenHeader title={t('approvals.title')} />
       {loading ? (
-        <View style={styles.loading}><Text style={font.body}>Loading approvals…</Text></View>
+        <View style={styles.loading}><Text style={font.body}>{t('approvals.loading')}</Text></View>
       ) : loadError && approvals.length === 0 ? (
         <ErrorState
-          title="Could not load approvals"
-          message="Check your internet connection and try again."
-          retryLabel="Try again"
+          title={t('approvals.loadFailed')}
+          message={t('common.checkConnection')}
+          retryLabel={t('common.retry')}
           onRetry={() => {
             setLoading(true);
             void load();
@@ -137,23 +150,25 @@ export default function ApprovalsScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
           {pending.length === 0 ? (
-            <EmptyState icon="checkmark-done-outline" title="No pending approvals" />
+            <EmptyState icon="checkmark-done-outline" title={t('approvals.noPending')} />
           ) : (
             <>
-              <Text style={styles.section}>Pending ({pending.length})</Text>
+              <Text style={styles.section}>{t('approvals.pending', { count: pending.length })}</Text>
               {pending.map((item) => (
                 <Card key={item._id} style={styles.card}>
                   {projectName(item.project) ? <Text style={styles.project}>{projectName(item.project)}</Text> : null}
-                  <Text style={font.h3}>{item.kind.replace(/_/g, ' ')}</Text>
-                  {personName(item.requestedBy) ? <Text style={styles.meta}>Requested by {personName(item.requestedBy)}</Text> : null}
+                  <Text style={font.h3}>{t(APPROVAL_KIND_KEYS[item.kind] ?? 'approvals.kinds.other')}</Text>
+                  {personName(item.requestedBy)
+                    ? <Text style={styles.meta}>{t('approvals.requestedBy', { name: personName(item.requestedBy) })}</Text>
+                    : null}
                   {item.rawNotes ? <Text style={styles.body}>{item.rawNotes}</Text> : null}
                   {item.generatedMessage ? <Text style={styles.message}>{item.generatedMessage}</Text> : null}
                   {typeof item.linkedDocument === 'object' && item.linkedDocument?.fileName
-                    ? <Text style={styles.meta}>Document: {item.linkedDocument.fileName}</Text>
+                    ? <Text style={styles.meta}>{t('approvals.document', { fileName: item.linkedDocument.fileName })}</Text>
                     : null}
                   <View style={styles.actions}>
-                    <View style={styles.action}><Button label="Reject" variant="secondary" disabled={busyId === item._id} onPress={() => openReject(item)} /></View>
-                    <View style={styles.action}><Button label="Approve" icon="checkmark" loading={busyId === item._id} onPress={() => void decide(item, 'approve')} /></View>
+                    <View style={styles.action}><Button label={t('approvals.reject')} variant="secondary" disabled={busyId === item._id} onPress={() => openReject(item)} /></View>
+                    <View style={styles.action}><Button label={t('approvals.approve')} icon="checkmark" loading={busyId === item._id} onPress={() => void decide(item, 'approve')} /></View>
                   </View>
                 </Card>
               ))}
@@ -162,15 +177,19 @@ export default function ApprovalsScreen() {
 
           {decided.length > 0 ? (
             <>
-              <Text style={styles.section}>Recently decided</Text>
+              <Text style={styles.section}>{t('approvals.recentlyDecided')}</Text>
               {decided.map((item) => (
                 <Card key={item._id} style={styles.card}>
                   {projectName(item.project) ? <Text style={styles.project}>{projectName(item.project)}</Text> : null}
                   <View style={styles.statusRow}>
-                    <Text style={font.h3}>{item.kind.replace(/_/g, ' ')}</Text>
-                    <Text style={[styles.status, item.status === 'rejected' && styles.rejected]}>{item.status}</Text>
+                    <Text style={font.h3}>{t(APPROVAL_KIND_KEYS[item.kind] ?? 'approvals.kinds.other')}</Text>
+                    <Text style={[styles.status, item.status === 'rejected' && styles.rejected]}>
+                      {t(`approvals.status.${item.status}`)}
+                    </Text>
                   </View>
-                  {personName(item.requestedBy) ? <Text style={styles.meta}>Requested by {personName(item.requestedBy)}</Text> : null}
+                  {personName(item.requestedBy)
+                    ? <Text style={styles.meta}>{t('approvals.requestedBy', { name: personName(item.requestedBy) })}</Text>
+                    : null}
                   {item.rejectionReason ? <Text style={styles.body}>{item.rejectionReason}</Text> : null}
                 </Card>
               ))}
@@ -179,9 +198,9 @@ export default function ApprovalsScreen() {
         </ScrollView>
       )}
 
-      <Sheet visible={rejecting !== null} title="Reject approval" onClose={() => setRejecting(null)}>
+      <Sheet visible={rejecting !== null} title={t('approvals.rejectTitle')} onClose={() => setRejecting(null)}>
         <TextField
-          label="Reason"
+          label={t('approvals.rejectReason')}
           value={reason}
           onChangeText={(value) => {
             setReason(value);
@@ -190,11 +209,11 @@ export default function ApprovalsScreen() {
           multiline
           error={rejectError}
           editable={busyId === null}
-          placeholder="Enter why this request is rejected"
+          placeholder={t('approvals.rejectReasonPlaceholder')}
         />
         <View style={styles.rejectActions}>
-          <Button label="Cancel" variant="secondary" disabled={busyId !== null} onPress={() => setRejecting(null)} />
-          <Button label="Reject approval" variant="danger" loading={rejecting !== null && busyId === rejecting._id} onPress={() => void submitReject()} />
+          <Button label={t('common.cancel')} variant="secondary" disabled={busyId !== null} onPress={() => setRejecting(null)} />
+          <Button label={t('approvals.rejectAction')} variant="danger" loading={rejecting !== null && busyId === rejecting._id} onPress={() => void submitReject()} />
         </View>
       </Sheet>
     </View>

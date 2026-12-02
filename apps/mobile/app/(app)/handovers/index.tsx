@@ -2,8 +2,10 @@ import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useSelector } from 'react-redux';
 import { PERMISSIONS } from '@ti/shared';
-import { api, describeApiError } from '../../../src/services/api';
+import { api, describeHandoverApiError } from '../../../src/services/api';
+import type { RootState } from '../../../src/store';
 import { usePermissions } from '../../../src/hooks/usePermissions';
 import { Toast, useToast } from '../../../src/components/Toast';
 import { Chip, EmptyState, ErrorState, ScreenHeader } from '../../../src/components/ui';
@@ -22,6 +24,7 @@ export default function HandoverInboxScreen() {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const { toast, show: showToast, hide: hideToast } = useToast();
+  const currentUserId = useSelector((state: RootState) => state.auth.userId);
 
   const canConfirm = can(PERMISSIONS.HANDOVERS_CONFIRM_FROM);
   const canAccept = can(PERMISSIONS.HANDOVERS_ACCEPT_TO);
@@ -30,20 +33,17 @@ export default function HandoverInboxScreen() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState<Filter | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<HandoverRow | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [proj, hov] = await Promise.all([
-        api.get<{ _id: string }[]>('/projects'),
-        api.get<HandoverRow[]>('/handovers'),
-      ]);
-      // GET /handovers is not yet limited to the user's projects on the server,
-      // so keep only the ones from projects this user is allowed to see.
-      const mine = new Set(proj.data.map((p) => p._id));
-      setItems(hov.data.filter((h) => !!h.project?._id && mine.has(h.project._id)));
+      // The API already scopes this result to visible projects and, for leads,
+      // handovers involving their department. Filtering again against /projects
+      // hides valid department handovers for projects they are not assigned to.
+      const hov = await api.get<HandoverRow[]>('/handovers');
+      setItems(hov.data);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -65,22 +65,42 @@ export default function HandoverInboxScreen() {
   }, [load]);
 
   const needsMyAction = useCallback(
-    (h: HandoverRow) => (h.status === 'draft' && canConfirm) || (h.status === 'confirmed' && canAccept),
-    [canConfirm, canAccept],
+    (h: HandoverRow) => {
+      const raisedById = h.raisedBy?._id?.trim().toLowerCase();
+      const viewerId = currentUserId?.trim().toLowerCase();
+      return Boolean(viewerId && raisedById && raisedById !== viewerId) &&
+        ((h.status === 'draft' && canConfirm) || (h.status === 'confirmed' && canAccept));
+    },
+    [currentUserId, canConfirm, canAccept],
   );
 
   const actionable = useMemo(() => items.filter(needsMyAction), [items, needsMyAction]);
-  // Default to "needs my action" for leads, and to everything for people who cannot act.
-  const active: Filter = filter ?? (canConfirm || canAccept ? 'action' : 'all');
+  const active = filter;
   const visible = active === 'action' ? actionable : items;
 
   async function act(h: HandoverRow, action: 'confirm' | 'accept') {
     setBusyId(h._id);
     try {
-      await api.patch(`/handovers/${h._id}/${action}`);
+      if (action === 'confirm') {
+        const projectId = h.project?._id;
+        if (!projectId) {
+          showToast(t('handover.changed'), 'error');
+          return;
+        }
+        await api.post(`/projects/${projectId}/mobile-handovers/${h._id}/approve`);
+      } else {
+        await api.patch(`/handovers/${h._id}/accept`);
+      }
       void load();
     } catch (err) {
-      showToast(describeApiError(err, t('common.checkConnection')), 'error');
+      showToast(
+        describeHandoverApiError(err, t('common.checkConnection'), {
+          selfApproval: t('handover.selfApproval'),
+          notAllowed: t('handover.notAllowed'),
+          changed: t('handover.changed'),
+        }),
+        'error',
+      );
     } finally {
       setBusyId(null);
     }
@@ -91,7 +111,7 @@ export default function HandoverInboxScreen() {
       <Toast message={toast.message} kind={toast.kind} visible={toast.visible} onHide={hideToast} />
       <ScreenHeader
         title={t('handoverInbox.title')}
-        subtitle={actionable.length > 0 ? `${actionable.length} ${t('handoverInbox.needsAction').toLowerCase()}` : undefined}
+        subtitle={items.length > 0 ? `${t('handoverInbox.all')}: ${items.length}` : undefined}
         back
       />
 
@@ -136,6 +156,7 @@ export default function HandoverInboxScreen() {
               showProject
               canConfirm={canConfirm}
               canAccept={canAccept}
+              currentUserId={currentUserId}
               busy={busyId === item._id}
               onConfirm={() => act(item, 'confirm')}
               onAccept={() => act(item, 'accept')}

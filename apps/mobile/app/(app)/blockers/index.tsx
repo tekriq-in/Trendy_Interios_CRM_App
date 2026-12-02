@@ -17,7 +17,7 @@ interface BlockerRow {
   type: string;
   status: string;
   project?: { _id?: string; title?: string };
-  raisedBy?: { name?: string };
+  raisedBy?: { name?: string; role?: string | { name?: string } };
   createdAt?: string;
 }
 type Filter = 'open' | 'sla_triggered' | 'resolved' | 'all';
@@ -29,6 +29,12 @@ const STATUS_KEY: Record<string, string> = {
   resolved: 'blockers.statusResolved',
 };
 
+function raisedByLabel(person: BlockerRow['raisedBy']): string | undefined {
+  if (!person?.name) return undefined;
+  const role = typeof person.role === 'string' ? person.role : person.role?.name;
+  return role ? `${person.name} · ${role}` : person.name;
+}
+
 export default function BlockersScreen() {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
@@ -39,7 +45,7 @@ export default function BlockersScreen() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState<Filter>('open');
+  const [filter, setFilter] = useState<Filter>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showRaise, setShowRaise] = useState(false);
 
@@ -112,7 +118,7 @@ export default function BlockersScreen() {
       <Toast message={toast.message} kind={toast.kind} visible={toast.visible} onHide={hideToast} />
       <ScreenHeader
         title={t('blockers.title')}
-        subtitle={count.open > 0 ? `${count.open} ${t('blockers.open').toLowerCase()}` : undefined}
+        subtitle={count.all > 0 ? `${t('blockers.all')}: ${count.all}` : undefined}
         back
         right={can(PERMISSIONS.BLOCKERS_RAISE) && projects.length > 0 ? <HeaderIconButton icon="add" label={t('blocker.raise')} onPress={() => setShowRaise(true)} /> : undefined}
       />
@@ -154,7 +160,7 @@ export default function BlockersScreen() {
               </View>
               {item.description ? <Text style={styles.desc} numberOfLines={3}>{item.description}</Text> : null}
               <Text style={styles.meta}>
-                {[item.raisedBy?.name ? t('blockers.raisedBy', { name: item.raisedBy.name }) : null, fmt(item.createdAt)].filter(Boolean).join('  ·  ')}
+                {[raisedByLabel(item.raisedBy) ? t('blockers.raisedBy', { name: raisedByLabel(item.raisedBy) }) : null, fmt(item.createdAt)].filter(Boolean).join('  ·  ')}
               </Text>
 
               {item.status !== 'resolved' && (can(PERMISSIONS.BLOCKERS_RESOLVE) || (item.status === 'open' && can(PERMISSIONS.BLOCKERS_TRIGGER_SLA))) ? (

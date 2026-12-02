@@ -13,6 +13,7 @@ import { Toast, useToast } from '../../../src/components/Toast';
 import { Chip, EmptyState, ErrorState, HeaderIconButton, ScreenHeader } from '../../../src/components/ui';
 import { TaskCard, type TaskRow } from '../../../src/components/project/TaskCard';
 import { CreateTaskSheet, type ProjectOption } from '../../../src/components/tasks/CreateTaskSheet';
+import { EditTaskSheet } from '../../../src/components/tasks/EditTaskSheet';
 import { colors, font, spacing } from '../../../src/theme';
 
 interface ProjectRef extends ProjectOption {
@@ -54,6 +55,7 @@ export default function TasksScreen() {
   const [filter, setFilter] = useState<Filter>('open');
   const [everyone, setEveryone] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
+  const [editingTask, setEditingTask] = useState<FlatTask | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -186,6 +188,7 @@ export default function TasksScreen() {
               onStart={() => actions.setStatus(item._id, 'in_progress')}
               onDone={() => actions.setStatus(item._id, 'done')}
               onPhoto={() => actions.addPhoto({ projectId: item.projectId, departmentId: item.departmentId, taskId: item._id })}
+              onEdit={() => setEditingTask(item)}
             />
           )}
         />
@@ -198,6 +201,15 @@ export default function TasksScreen() {
         userId={userId}
         onCreated={() => {
           showToast(t('tasks.created'), 'success');
+          void load();
+        }}
+      />
+      <EditTaskSheet
+        visible={editingTask !== null}
+        task={editingTask}
+        onClose={() => setEditingTask(null)}
+        onSaved={() => {
+          showToast(t('tasks.updated'), 'success');
           void load();
         }}
       />

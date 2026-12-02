@@ -39,9 +39,16 @@ export class Handover {
 
   @Prop({ trim: true })
   notes: string;
+
+  @Prop({ trim: true })
+  clientRequestId?: string;
 }
 
 export const HandoverSchema = SchemaFactory.createForClass(Handover);
 HandoverSchema.plugin(basePlugin);
 HandoverSchema.index({ project: 1 });
 HandoverSchema.index({ status: 1 });
+HandoverSchema.index(
+  { project: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },
+);

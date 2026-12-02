@@ -238,6 +238,136 @@ export class ProjectsService {
     return { success: true, progressPct };
   }
 
+  async raiseMobileHandover(
+    projectId: string,
+    dto: {
+      fromDepartmentId: string;
+      toDepartmentId: string;
+      proofFileIds: string[];
+      clientRequestId?: string;
+      notes?: string;
+    },
+    actor: { _id: string; rolePermissions: string[] },
+  ) {
+    if (!actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_RAISE)) {
+      throw new ForbiddenException('auth.insufficient_permissions');
+    }
+
+    await this.handoversService.assertProjectAccess(projectId, actor);
+
+    if (!dto.proofFileIds?.length) throw new BadRequestException('handover.proof_required');
+
+    if (dto.clientRequestId) {
+      const existing = await this.handoversService.findByClientRequestId(
+        projectId,
+        dto.clientRequestId,
+      );
+      if (existing) {
+        return { handover: existing, autoApproved: existing.status === 'accepted' };
+      }
+    }
+
+    const project = await this.projectModel.findById(projectId);
+    if (!project) throw new NotFoundException('project.not_found');
+    if (project.status !== 'active') throw new BadRequestException('project.not_active');
+
+    const departments = await this.projectModel.db
+      .model('Department')
+      .find({ isActive: { $ne: false } })
+      .select('_id name order')
+      .lean() as unknown as Array<{ _id: Types.ObjectId; order?: number }>;
+    departments.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+    const currentStageId = String(project.currentStage);
+    if (currentStageId !== dto.fromDepartmentId) {
+      throw new BadRequestException('handover.invalid_transition');
+    }
+
+    const currentIndex = departments.findIndex((department) => String(department._id) === currentStageId);
+    const nextDepartment = departments[currentIndex + 1];
+    if (!nextDepartment || String(nextDepartment._id) !== dto.toDepartmentId) {
+      throw new BadRequestException('handover.invalid_transition');
+    }
+
+    const result = await this.handoversService.raiseFromMobile(
+      { ...dto, projectId },
+      actor,
+    );
+    if (result.autoApproved) {
+      await this.advanceProjectForHandover(
+        projectId,
+        project,
+        dto.fromDepartmentId,
+        dto.toDepartmentId,
+        actor._id,
+      );
+    }
+    return result;
+  }
+
+  async approveMobileHandover(
+    projectId: string,
+    handoverId: string,
+    actor: { _id: string; rolePermissions: string[] },
+  ) {
+    if (
+      !actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_CONFIRM_FROM) ||
+      !actor.rolePermissions.includes(PERMISSIONS.PROJECTS_ADVANCE_STAGE)
+    ) {
+      throw new ForbiddenException('auth.insufficient_permissions');
+    }
+
+    await this.handoversService.assertProjectAccess(projectId, actor);
+    const handover = await this.handoversService.approveFromMobile(projectId, handoverId, actor);
+    const project = await this.projectModel.findById(projectId);
+    if (!project) throw new NotFoundException('project.not_found');
+
+    await this.advanceProjectForHandover(
+      projectId,
+      project,
+      String(handover.fromDepartment),
+      String(handover.toDepartment),
+      actor._id,
+    );
+    return { success: true, progressPct: project.progressPct };
+  }
+
+  private async advanceProjectForHandover(
+    projectId: string,
+    project: ProjectDocument,
+    fromStageId: string,
+    toStageId: string,
+    actorId: string,
+  ) {
+    if (project.status !== 'active') throw new BadRequestException('project.not_active');
+    if (String(project.currentStage) !== fromStageId) {
+      if (String(project.currentStage) === toStageId) return;
+      throw new BadRequestException('handover.invalid_transition');
+    }
+
+    const now = new Date();
+    const currentIndex = project.stageHistory.findIndex(
+      (stage) => String(stage.stage) === fromStageId && !stage.completedAt,
+    );
+    if (currentIndex !== -1) project.stageHistory[currentIndex].completedAt = now;
+    project.stageHistory.push({ stage: new Types.ObjectId(toStageId), enteredAt: now });
+    project.currentStage = new Types.ObjectId(toStageId);
+    project.progressPct = await this.computeProgress(project);
+    await project.save();
+
+    await this.activityLog.record({
+      actor: actorId,
+      action: 'project.stage_changed',
+      entity: 'projects',
+      entityId: projectId,
+      metadata: { nextStageId: toStageId },
+    });
+    this.eventEmitter.emit('project.progress_updated', {
+      projectId,
+      progressPct: project.progressPct,
+    });
+  }
+
   async getProgress(projectId: string) {
     const project = await this.projectModel
       .findById(projectId)

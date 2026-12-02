@@ -155,7 +155,129 @@ export class HandoversService {
       entityId: String(handover._id),
     });
 
+    this.eventEmitter.emit('handover.raised', {
+      projectId: dto.projectId,
+      handoverId: String(handover._id),
+      raisedById: actor._id,
+    });
+
     return handover;
+  }
+
+  async assertProjectAccess(projectId: string, actor: HandoverActor) {
+    await this.access.assertAccess(projectId, actor);
+  }
+
+  async findByClientRequestId(projectId: string, clientRequestId: string) {
+    return this.handoverModel.findOne({
+      project: new Types.ObjectId(projectId),
+      clientRequestId,
+    }).lean();
+  }
+
+  async raiseFromMobile(
+    dto: {
+      projectId: string;
+      fromDepartmentId: string;
+      toDepartmentId: string;
+      proofFileIds: string[];
+      clientRequestId?: string;
+      notes?: string;
+    },
+    actor: HandoverActor,
+  ) {
+    if (!actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_RAISE)) {
+      throw new ForbiddenException('auth.insufficient_permissions');
+    }
+    await this.access.assertAccess(dto.projectId, actor);
+    if (!dto.proofFileIds.length) throw new BadRequestException('handover.proof_required');
+
+    if (dto.clientRequestId) {
+      const existing = await this.findByClientRequestId(dto.projectId, dto.clientRequestId);
+      if (existing) {
+        return { handover: existing, autoApproved: existing.status === 'accepted' };
+      }
+    }
+
+    const autoApproved =
+      actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_CONFIRM_FROM) &&
+      actor.rolePermissions.includes(PERMISSIONS.PROJECTS_ADVANCE_STAGE);
+    const actorId = new Types.ObjectId(actor._id);
+    const handover = await this.handoverModel.create({
+      project: new Types.ObjectId(dto.projectId),
+      fromDepartment: new Types.ObjectId(dto.fromDepartmentId),
+      toDepartment: new Types.ObjectId(dto.toDepartmentId),
+      raisedBy: actorId,
+      confirmedBy: autoApproved ? actorId : undefined,
+      acceptedBy: autoApproved ? actorId : undefined,
+      proofFiles: dto.proofFileIds.map((id) => new Types.ObjectId(id)),
+      clientRequestId: dto.clientRequestId,
+      notes: dto.notes,
+      status: autoApproved ? 'accepted' : 'draft',
+      createdBy: actorId,
+    });
+
+    await this.activityLog.record({
+      actor: actor._id,
+      action: 'handover.raised',
+      entity: 'handovers',
+      entityId: String(handover._id),
+    });
+
+    if (autoApproved) {
+      this.eventEmitter.emit('handover.status_changed', {
+        projectId: dto.projectId,
+        handoverId: String(handover._id),
+        status: 'accepted',
+        raisedById: actor._id,
+        suppressNotification: true,
+      });
+    } else {
+      this.eventEmitter.emit('handover.raised', {
+        projectId: dto.projectId,
+        handoverId: String(handover._id),
+        raisedById: actor._id,
+      });
+    }
+
+    return { handover, autoApproved };
+  }
+
+  async approveFromMobile(projectId: string, handoverId: string, actor: HandoverActor) {
+    if (
+      !actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_CONFIRM_FROM) ||
+      !actor.rolePermissions.includes(PERMISSIONS.PROJECTS_ADVANCE_STAGE)
+    ) {
+      throw new ForbiddenException('auth.insufficient_permissions');
+    }
+    await this.access.assertAccess(projectId, actor);
+
+    const handover = await this.handoverModel.findById(handoverId);
+    if (!handover) throw new NotFoundException('handover.not_found');
+    if (String(handover.project) !== projectId) throw new NotFoundException('handover.not_found');
+    if (handover.status !== 'draft') throw new BadRequestException('handover.invalid_transition');
+
+    handover.status = 'accepted';
+    handover.confirmedBy = new Types.ObjectId(actor._id);
+    handover.acceptedBy = new Types.ObjectId(actor._id);
+    await handover.save();
+    await this.activityLog.record({
+      actor: actor._id,
+      action: 'handover.accepted',
+      entity: 'handovers',
+      entityId: handoverId,
+    });
+    this.eventEmitter.emit('handover.status_changed', {
+      projectId,
+      handoverId,
+      status: 'accepted',
+      raisedById: String(handover.raisedBy),
+    });
+
+    return {
+      fromDepartment: handover.fromDepartment,
+      toDepartment: handover.toDepartment,
+    };
   }
 
   async confirm(id: string, actor: HandoverActor) {
@@ -185,6 +307,8 @@ export class HandoversService {
       projectId: String(handover.project),
       handoverId: id,
       status: 'confirmed',
+      raisedById: String(handover.raisedBy),
+      toDepartmentId: String(handover.toDepartment),
     });
 
     return handover;
@@ -217,6 +341,8 @@ export class HandoversService {
       projectId: String(handover.project),
       handoverId: id,
       status: 'accepted',
+      raisedById: String(handover.raisedBy),
+      toDepartmentId: String(handover.toDepartment),
     });
 
     return handover;
@@ -252,6 +378,8 @@ export class HandoversService {
       projectId: String(handover.project),
       handoverId: id,
       status: 'rejected',
+      raisedById: String(handover.raisedBy),
+      toDepartmentId: String(handover.toDepartment),
     });
 
     return handover;

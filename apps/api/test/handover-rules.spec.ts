@@ -5,12 +5,19 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { HandoversService } from '../src/modules/handovers/handovers.service';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 import { PERMISSIONS } from '@ti/shared';
+import { ProjectAccessService } from '../src/common/access/project-access.service';
 
 const mockHandoverModel = {
   find: jest.fn(),
   findById: jest.fn(),
   create: jest.fn(),
   findByIdAndUpdate: jest.fn(),
+  aggregate: jest.fn(),
+};
+
+const allowAllAccess = {
+  assertAccess: jest.fn().mockResolvedValue(undefined),
+  visibleProjectIds: jest.fn().mockResolvedValue(null),
 };
 
 const mockActivityLog = { record: jest.fn() };
@@ -27,6 +34,7 @@ describe('Handover Rules', () => {
         { provide: getModelToken('Handover'), useValue: mockHandoverModel },
         { provide: ActivityLogService, useValue: mockActivityLog },
         { provide: EventEmitter2, useValue: mockEventEmitter },
+        { provide: ProjectAccessService, useValue: allowAllAccess },
       ],
     }).compile();
 
@@ -51,6 +59,20 @@ describe('Handover Rules', () => {
         actor,
       ),
     ).rejects.toThrow('handover.proof_required');
+  });
+
+  it('lists only handovers for projects assigned to the employee', async () => {
+    const projectId = new Types.ObjectId();
+    // ProjectAccessService answers which projects this employee is assigned to.
+    allowAllAccess.visibleProjectIds.mockResolvedValueOnce([projectId]);
+    mockHandoverModel.aggregate.mockResolvedValue([]);
+
+    await service.findAll({ _id: actorId, rolePermissions: [] });
+
+    expect(allowAllAccess.visibleProjectIds).toHaveBeenCalledWith({ _id: actorId, rolePermissions: [] });
+    const [firstStage] = mockHandoverModel.aggregate.mock.calls[0][0];
+    const [scopedProjectId] = firstStage.$match.project.$in;
+    expect(String(scopedProjectId)).toBe(String(projectId));
   });
 
   it('throws BadRequestException when proofFileIds is missing', async () => {

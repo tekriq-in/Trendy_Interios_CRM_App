@@ -73,12 +73,31 @@ api.interceptors.response.use(
 );
 
 /** Turns a failed request into a short, human message for the UI. */
-export function describeApiError(err: unknown, fallback: string): string {
+export function describeApiError(
+  err: unknown,
+  fallback: string,
+  messages: Record<string, string> = {},
+): string {
   if (axios.isAxiosError(err)) {
     if (!err.response) return 'offline';
     const data = err.response.data as { message?: string | string[] } | undefined;
     const msg = Array.isArray(data?.message) ? data?.message[0] : data?.message;
+    if (msg && messages[msg]) return messages[msg];
     if (msg && !msg.includes('.')) return msg; // skip i18n-style keys like "auth.invalid_credentials"
   }
   return fallback;
+}
+
+export function describeHandoverApiError(
+  err: unknown,
+  fallback: string,
+  messages: { selfApproval: string; notAllowed: string; changed: string },
+): string {
+  return describeApiError(err, fallback, {
+    'handover.self_approval': messages.selfApproval,
+    'auth.insufficient_permissions': messages.notAllowed,
+    'project.not_found': messages.notAllowed,
+    'handover.invalid_transition': messages.changed,
+    'handover.not_found': messages.changed,
+  });
 }

@@ -24,7 +24,8 @@
           "photosPermission": "Allow Trendy Interios to access your photos for project uploads."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "android": {
       "package": "com.tekriq.trendyinteriors",

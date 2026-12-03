@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, describeApiError } from '../../services/api';
+import { api, describeHandoverApiError } from '../../services/api';
 import { Button, Sheet, TextField } from '../ui';
 import type { HandoverRow } from './HandoverItem';
 
@@ -37,7 +37,11 @@ export function RejectHandoverSheet({ handover, onClose, onRejected }: Props) {
       onRejected();
       onClose();
     } catch (err) {
-      const msg = describeApiError(err, t('common.checkConnection'));
+      const msg = describeHandoverApiError(err, t('common.checkConnection'), {
+        selfApproval: t('handover.selfApproval'),
+        notAllowed: t('handover.notAllowed'),
+        changed: t('handover.changed'),
+      });
       setError(msg === 'offline' ? t('common.checkConnection') : msg);
     } finally {
       setSaving(false);

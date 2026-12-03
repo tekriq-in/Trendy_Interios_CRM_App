@@ -14,6 +14,7 @@ interface ButtonProps {
   disabled?: boolean;
   /** Stretch to the full width of the parent (default true). */
   block?: boolean;
+  compact?: boolean;
   accessibilityHint?: string;
 }
 
@@ -37,10 +38,20 @@ export function Button({
   loading = false,
   disabled = false,
   block = true,
+  compact = false,
   accessibilityHint,
 }: ButtonProps) {
   const v = variantStyle[variant];
   const inactive = disabled || loading;
+  const content = loading ? (
+    <ActivityIndicator color={v.fg} />
+  ) : (
+    <View style={[styles.row, compact && styles.compactRow]}>
+      {icon ? <Ionicons name={icon} size={compact ? 12 : size.icon} color={v.fg} /> : null}
+      <Text style={[styles.label, compact && styles.compactLabel, { color: v.fg }]}>{label}</Text>
+    </View>
+  );
+
   return (
     <Pressable
       onPress={inactive ? undefined : onPress}
@@ -50,20 +61,17 @@ export function Button({
       accessibilityState={{ disabled: inactive, busy: loading }}
       style={({ pressed }) => [
         styles.base,
-        { backgroundColor: v.bg, borderColor: v.border },
+        compact ? styles.compact : { backgroundColor: v.bg, borderColor: v.border },
         block && styles.block,
         inactive && styles.inactive,
         pressed && !inactive && styles.pressed,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={v.fg} />
-      ) : (
-        <View style={styles.row}>
-          {icon ? <Ionicons name={icon} size={size.icon} color={v.fg} /> : null}
-          <Text style={[styles.label, { color: v.fg }]}>{label}</Text>
+      {compact ? (
+        <View style={[styles.compactVisual, { backgroundColor: v.bg, borderColor: v.border }]}>
+          {content}
         </View>
-      )}
+      ) : content}
     </Pressable>
   );
 }
@@ -77,9 +85,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  compact: {
+    minHeight: size.minTap,
+    paddingHorizontal: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+  },
   block: { alignSelf: 'stretch' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  compactRow: { gap: 2 },
+  compactVisual: {
+    minHeight: 26,
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   label: { ...font.bodyStrong, fontWeight: '700' },
+  compactLabel: { fontSize: 10 },
   inactive: { opacity: 0.5 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
 });

@@ -3,7 +3,7 @@ import { randomUUID } from 'expo-crypto';
 
 export interface QueuedAction {
   id: string;
-  type: 'task_update' | 'task_create' | 'document_upload';
+  type: 'task_update' | 'task_create' | 'document_upload' | 'blocker_create' | 'handover_create';
   payload: Record<string, unknown>;
   createdAt: string;
   retries: number;
@@ -40,6 +40,10 @@ export const offlineQueueSlice = createSlice({
       const item = state.queue.find((i) => i.id === action.payload);
       if (item) item.retries += 1;
     },
+    updatePayload: (state, action: PayloadAction<{ id: string; payload: Record<string, unknown> }>) => {
+      const item = state.queue.find((i) => i.id === action.payload.id);
+      if (item) Object.assign(item.payload, action.payload.payload);
+    },
     markFailed: (state, action: PayloadAction<string>) => {
       const item = state.queue.find((i) => i.id === action.payload);
       if (item) item.failed = true;
@@ -53,6 +57,13 @@ export const offlineQueueSlice = createSlice({
         }
       });
     },
+    retryItem: (state, action: PayloadAction<string>) => {
+      const item = state.queue.find((i) => i.id === action.payload);
+      if (item) {
+        item.failed = false;
+        item.retries = 0;
+      }
+    },
     /** Removes the failed actions (the user chose "Discard"). */
     discardFailed: (state) => {
       state.queue = state.queue.filter((item) => !item.failed);
@@ -63,6 +74,6 @@ export const offlineQueueSlice = createSlice({
   },
 });
 
-export const { enqueue, dequeue, incrementRetry, markFailed, retryFailed, discardFailed, clearQueue } =
+export const { enqueue, dequeue, incrementRetry, updatePayload, markFailed, retryFailed, retryItem, discardFailed, clearQueue } =
   offlineQueueSlice.actions;
 export default offlineQueueSlice.reducer;

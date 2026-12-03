@@ -11,7 +11,7 @@ export interface ProjectOption {
   currentStage?: { _id?: string; name?: string } | string;
 }
 
-type DueChoice = 'none' | 'today' | 'tomorrow' | 'in3' | 'week';
+export type DueChoice = 'none' | 'today' | 'tomorrow' | 'in3' | 'week';
 
 interface Props {
   visible: boolean;
@@ -22,7 +22,7 @@ interface Props {
   onCreated: () => void;
 }
 
-function dueDate(choice: DueChoice): string | undefined {
+export function dueDate(choice: DueChoice): string | undefined {
   if (choice === 'none') return undefined;
   const days = { today: 0, tomorrow: 1, in3: 3, week: 7 }[choice];
   const d = new Date();

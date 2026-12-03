@@ -1,17 +1,18 @@
 import { useEffect, useRef } from 'react';
-import { View, type ColorValue } from 'react-native';
+import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
 import { Tabs, Redirect } from 'expo-router';
+import Constants from 'expo-constants';
 import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
+import { PERMISSIONS } from '@ti/shared';
 import { syncOfflineQueue } from '../../src/services/sync.service';
-import { registerForPushNotifications } from '../../src/services/notifications.service';
 import type { RootState } from '../../src/store';
 import { SocketProvider, useSocket } from '../../src/context/socket.context';
-import { useLoadPermissions } from '../../src/hooks/usePermissions';
+import { useLoadPermissions, usePermissions } from '../../src/hooks/usePermissions';
 import { colors } from '../../src/theme';
 import { decodeJwt } from '../../src/utils/jwt';
 
@@ -34,55 +35,70 @@ function AppTabs() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { unreadMap } = useSocket();
+  const { can } = usePermissions();
   const totalUnread = Object.values(unreadMap).reduce((sum, n) => sum + n, 0);
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textSubtle,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          height: 62 + insets.bottom,
-          paddingTop: 6,
-          paddingBottom: Math.max(insets.bottom, 8),
-        },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
-        tabBarItemStyle: { minHeight: 48 },
-      }}
-    >
-      <Tabs.Screen
-        name="home/index"
-        options={{ title: t('nav.home'), tabBarIcon: tabIcon('home', 'home-outline') }}
-      />
-      <Tabs.Screen
-        name="projects"
-        options={{ title: t('nav.projects'), tabBarIcon: tabIcon('albums', 'albums-outline') }}
-      />
-      <Tabs.Screen
-        name="tasks/index"
-        options={{ title: t('nav.tasks'), tabBarIcon: tabIcon('checkbox', 'checkbox-outline') }}
-      />
-      <Tabs.Screen
-        name="chat"
-        options={{
-          title: t('nav.chat'),
-          tabBarBadge: totalUnread > 0 ? totalUnread : undefined,
-          tabBarIcon: tabIcon('chatbubbles', 'chatbubbles-outline'),
+    <View style={styles.root}>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.textSubtle,
+          tabBarStyle: {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            height: 62 + insets.bottom,
+            paddingTop: 6,
+            paddingBottom: Math.max(insets.bottom, 8),
+          },
+          tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
+          tabBarItemStyle: { minHeight: 48 },
         }}
-      />
-      <Tabs.Screen
-        name="profile/index"
-        options={{ title: t('nav.profile'), tabBarIcon: tabIcon('person-circle', 'person-circle-outline') }}
-      />
-      {/* Reached from Home and from a project, not from the tab bar. */}
-      <Tabs.Screen name="blockers/index" options={{ href: null }} />
-      <Tabs.Screen name="handovers/index" options={{ href: null }} />
-    </Tabs>
+      >
+        <Tabs.Screen
+          name="home/index"
+          options={{ title: t('nav.home'), tabBarIcon: tabIcon('home', 'home-outline') }}
+        />
+        <Tabs.Screen
+          name="projects"
+          options={{ title: t('nav.projects'), tabBarIcon: tabIcon('albums', 'albums-outline') }}
+        />
+        <Tabs.Screen
+          name="tasks/index"
+          options={{ title: t('nav.tasks'), tabBarIcon: tabIcon('checkbox', 'checkbox-outline') }}
+        />
+        <Tabs.Screen
+          name="approvals"
+          options={{
+            title: t('approvals.title'),
+            href: can(PERMISSIONS.APPROVALS_DECIDE) || can(PERMISSIONS.APPROVALS_REQUEST) ? undefined : null,
+            tabBarIcon: tabIcon('clipboard', 'clipboard-outline'),
+          }}
+        />
+        <Tabs.Screen
+          name="chat"
+          options={{
+            title: t('nav.chat'),
+            tabBarBadge: totalUnread > 0 ? totalUnread : undefined,
+            tabBarIcon: tabIcon('chatbubbles', 'chatbubbles-outline'),
+          }}
+        />
+        <Tabs.Screen
+          name="profile/index"
+          options={{ title: t('nav.profile'), tabBarIcon: tabIcon('person-circle', 'person-circle-outline') }}
+        />
+        {/* Opened through Home or a project—not as separate bottom tabs. */}
+        <Tabs.Screen name="blockers" options={{ href: null }} />
+        <Tabs.Screen name="handovers" options={{ href: null }} />
+      </Tabs>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});
 
 export default function AppLayout() {
   const token = useSelector((s: RootState) => s.auth.accessToken);
@@ -90,14 +106,23 @@ export default function AppLayout() {
   useLoadPermissions();
 
   useEffect(() => {
-    registerForPushNotifications().catch(() => {});
-  }, []);
+    if (
+      !token ||
+      Platform.OS === 'web' ||
+      Constants.appOwnership === 'expo' ||
+      process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS !== 'true'
+    ) return;
+
+    import('../../src/services/notifications.service')
+      .then(({ registerForPushNotifications }) => registerForPushNotifications())
+      .catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
       const online = state.isConnected === true && state.isInternetReachable !== false;
       // Flush queued changes the moment we come back online.
-      if (online && wasConnected.current === false) {
+      if (online && wasConnected.current !== true) {
         syncOfflineQueue().catch(() => {});
       }
       wasConnected.current = online;

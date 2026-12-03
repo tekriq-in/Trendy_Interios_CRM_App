@@ -58,6 +58,33 @@ export class ProjectsController {
     return this.service.advanceStage(id, dto.nextStageId, actor._id, actor.rolePermissions);
   }
 
+  @Post(':id/mobile-handovers')
+  @RequirePermissions(PERMISSIONS.HANDOVERS_RAISE)
+  raiseMobileHandover(
+    @Param('id') id: string,
+    @Body()
+    dto: {
+      fromDepartmentId: string;
+      toDepartmentId: string;
+      proofFileIds: string[];
+      clientRequestId?: string;
+      notes?: string;
+    },
+    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+  ) {
+    return this.service.raiseMobileHandover(id, dto, actor);
+  }
+
+  @Post(':id/mobile-handovers/:handoverId/approve')
+  @RequirePermissions(PERMISSIONS.HANDOVERS_CONFIRM_FROM, PERMISSIONS.PROJECTS_ADVANCE_STAGE)
+  approveMobileHandover(
+    @Param('id') id: string,
+    @Param('handoverId') handoverId: string,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+  ) {
+    return this.service.approveMobileHandover(id, handoverId, actor);
+  }
+
   @Post(':id/additional-work')
   @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
   addAdditionalWork(

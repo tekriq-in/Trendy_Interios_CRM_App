@@ -1,12 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
+import { PERMISSIONS } from '@ti/shared';
 import { ChatGroupsService } from '../src/modules/chat-groups/chat-groups.service';
 import { NotFoundException, ForbiddenException } from '@nestjs/common';
 
 // ─── Mock factories ──────────────────────────────────────────────────────────
 
-function makeGroup(overrides: Partial<{ _id: unknown; type: string; members: unknown[]; channel: string; isActive: boolean }> = {}) {
+function makeGroup(overrides: Partial<{ _id: unknown; type: string; members: unknown[]; channel: string; isActive: boolean; departmentRef: unknown }> = {}) {
   return {
     _id: new Types.ObjectId(),
     name: 'Test Group',
@@ -39,6 +40,22 @@ const mockDepartmentModel = {
   findById: jest.fn(),
 };
 
+const mockUserModel = {
+  find: jest.fn(),
+};
+
+function mockUsers(users: unknown[]) {
+  const query = {
+    select: jest.fn(),
+    populate: jest.fn(),
+    lean: jest.fn().mockResolvedValue(users),
+  };
+  query.select.mockReturnValue(query);
+  query.populate.mockReturnValue(query);
+  mockUserModel.find.mockReturnValue(query);
+  return query;
+}
+
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe('ChatGroupsService', () => {
@@ -52,6 +69,7 @@ describe('ChatGroupsService', () => {
         { provide: getModelToken('ChatGroup'), useValue: mockGroupModel },
         { provide: getModelToken('Message'), useValue: mockMessageModel },
         { provide: getModelToken('Department'), useValue: mockDepartmentModel },
+        { provide: getModelToken('User'), useValue: mockUserModel },
       ],
     }).compile();
 
@@ -316,16 +334,64 @@ describe('ChatGroupsService', () => {
   describe('findById', () => {
     it('returns null for unknown id', async () => {
       mockGroupModel.findById.mockReturnValue({ populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) });
-      const result = await service.findById(new Types.ObjectId().toHexString());
+      const result = await service.findById(new Types.ObjectId().toHexString(), { _id: userId });
       expect(result).toBeNull();
     });
 
-    it('returns group with members populated', async () => {
-      const group = makeGroup();
-      mockGroupModel.findById.mockReturnValue({ populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(group) });
-      const result = await service.findById(String(group._id));
+    it('returns deduplicated user records with department populated for group members', async () => {
+      const memberId = new Types.ObjectId(userId);
+      const member = { _id: memberId, name: 'Asha', email: 'asha@example.com', department: { _id: 'dept-1', name: 'Design' } };
+      const group = makeGroup({ members: [memberId] });
+      const query = { populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(group) };
+      mockGroupModel.findById.mockReturnValue(query);
+      const usersQuery = mockUsers([member, member]);
+
+      const result = await service.findById(String(group._id), { _id: userId });
+
       expect(result).not.toBeNull();
       expect(result!.name).toBe('Test Group');
+      expect(result!.members).toHaveLength(1);
+      expect(mockUserModel.find).toHaveBeenCalledWith({ _id: { $in: group.members } });
+      expect(usersQuery.select).toHaveBeenCalledWith('name email department');
+      expect(usersQuery.populate).toHaveBeenCalledWith('department', 'name');
+    });
+
+    it('loads active department users by the selected department reference', async () => {
+      const departmentId = new Types.ObjectId();
+      const member = { _id: new Types.ObjectId(), name: 'Asha', email: 'asha@example.com', department: { _id: departmentId, name: 'Measurement' } };
+      const group = makeGroup({
+        type: 'department',
+        departmentRef: { _id: departmentId, name: 'Measurement' },
+        members: [new Types.ObjectId()],
+      });
+      mockGroupModel.findById.mockReturnValue({ populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(group) });
+      mockUsers([member]);
+
+      const result = await service.findById(String(group._id), { _id: userId });
+
+      expect(mockUserModel.find).toHaveBeenCalledWith({ department: departmentId, isActive: true });
+      expect(result!.members).toHaveLength(1);
+      expect(result!.members[0]).toMatchObject({ name: 'Asha', email: 'asha@example.com' });
+    });
+
+    it('does not expose a private group to a non-member without read-all permission', async () => {
+      const group = makeGroup({ members: [{ _id: new Types.ObjectId(), name: 'Another member' }] });
+      mockGroupModel.findById.mockReturnValue({ populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(group) });
+
+      await expect(service.findById(String(group._id), { _id: userId })).rejects.toThrow(ForbiddenException);
+    });
+
+    it('preserves access for department groups and users with project-wide read permission', async () => {
+      const departmentGroup = makeGroup({ type: 'department', members: [] });
+      mockGroupModel.findById.mockReturnValue({ populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(departmentGroup) });
+      await expect(service.findById(String(departmentGroup._id), { _id: userId })).resolves.toMatchObject({ type: 'department' });
+
+      const privateGroup = makeGroup({ members: [{ _id: new Types.ObjectId(), name: 'Another member' }] });
+      mockGroupModel.findById.mockReturnValue({ populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(privateGroup) });
+      await expect(service.findById(String(privateGroup._id), {
+        _id: userId,
+        rolePermissions: [PERMISSIONS.PROJECTS_READ_ALL],
+      })).resolves.toMatchObject({ type: 'custom' });
     });
   });
 });

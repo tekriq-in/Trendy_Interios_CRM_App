@@ -5,6 +5,7 @@ import { PERMISSIONS } from '@ti/shared';
 import { ChatGroup, ChatGroupDocument, ChatGroupType } from './chat-group.schema';
 import { Message } from '../messages/messages.schema';
 import { Department, DepartmentDocument } from '../departments/schemas/department.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
 
 export interface CreateGroupDto {
   name: string;
@@ -17,6 +18,7 @@ export class ChatGroupsService {
     @InjectModel(ChatGroup.name) private groupModel: Model<ChatGroupDocument>,
     @InjectModel(Message.name) private messageModel: Model<Message & { _id: unknown }>,
     @InjectModel(Department.name) private departmentModel: Model<DepartmentDocument>,
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
   ) {}
 
   /**
@@ -302,13 +304,44 @@ export class ChatGroupsService {
     return this.removeMember(groupId, userId, userId);
   }
 
-  async findById(id: string): Promise<ChatGroupDocument | null> {
-    return this.groupModel
+  async findById(
+    id: string,
+    actor: { _id: string; rolePermissions?: string[] },
+  ): Promise<(Omit<ChatGroupDocument, 'members'> & { members: Array<Record<string, unknown>> }) | null> {
+    const group = await this.groupModel
       .findById(id)
-      .populate('members', 'name email')
       .populate('projectRef', 'title')
       .populate('departmentRef', 'name')
-      .lean() as unknown as ChatGroupDocument | null;
+      .lean() as unknown as (Omit<ChatGroupDocument, 'members'> & { members: Types.ObjectId[] }) | null;
+    if (!group || group.isActive === false) return null;
+
+    const memberIds = (group.members ?? []).map(String);
+    const canReadAll = actor.rolePermissions?.includes(PERMISSIONS.PROJECTS_READ_ALL) ?? false;
+    if (group.type !== 'department' && !canReadAll && !memberIds.includes(actor._id)) {
+      throw new ForbiddenException('chat_group.not_member');
+    }
+
+    const departmentRef = group.departmentRef as unknown;
+    const departmentId = departmentRef && typeof departmentRef === 'object' && '_id' in departmentRef
+      ? (departmentRef as { _id: unknown })._id
+      : departmentRef;
+    const memberFilter = group.type === 'department' && departmentId
+      ? { department: departmentId, isActive: true }
+      : { _id: { $in: group.members ?? [] } };
+    const populatedMembers = await this.userModel
+      .find(memberFilter)
+      .select('name email department')
+      .populate('department', 'name')
+      .lean() as unknown as Array<Record<string, unknown>>;
+
+    const uniqueMembers = new Map<string, Record<string, unknown>>();
+    populatedMembers.forEach((member) => {
+      const memberId = member._id ? String(member._id) : '';
+      if (memberId && memberId !== 'undefined' && !uniqueMembers.has(memberId)) {
+        uniqueMembers.set(memberId, member);
+      }
+    });
+    return { ...group, members: [...uniqueMembers.values()] } as unknown as Omit<ChatGroupDocument, 'members'> & { members: Array<Record<string, unknown>> };
   }
 
   async findByChannel(channel: string): Promise<ChatGroupDocument | null> {

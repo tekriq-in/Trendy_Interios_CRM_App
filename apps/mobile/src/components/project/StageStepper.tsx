@@ -77,9 +77,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dotDone: { backgroundColor: colors.primary },
-  dotCurrent: { backgroundColor: colors.primary, borderWidth: 4, borderColor: colors.primarySoft, width: 42, height: 42, borderRadius: 21 },
+  dotCurrent: { backgroundColor: colors.danger, borderWidth: 4, borderColor: colors.dangerSoft, width: 42, height: 42, borderRadius: 21 },
   num: { fontSize: 14, fontWeight: '800', color: colors.textSubtle },
   numCurrent: { color: colors.onPrimary },
   name: { ...font.caption, textAlign: 'center', marginTop: 6, paddingHorizontal: 2 },
-  nameCurrent: { color: colors.primary, fontWeight: '800' },
+  nameCurrent: { color: colors.danger, fontWeight: '800', backgroundColor: colors.dangerSoft, borderRadius: 8, paddingVertical: 3, paddingHorizontal: 5 },
 });

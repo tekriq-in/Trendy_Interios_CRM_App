@@ -122,8 +122,6 @@ export default function PurchaseItemsScreen() {
               icon="cart-outline"
               title={t('purchase.empty')}
               message={canAdd ? t('purchase.emptyAdd') : undefined}
-              actionLabel={canAdd ? t('purchase.add') : undefined}
-              onAction={canAdd ? () => setShowAdd(true) : undefined}
             />
           }
           renderItem={({ item }) => {

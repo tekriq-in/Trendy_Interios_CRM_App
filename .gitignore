@@ -10,3 +10,6 @@ coverage
 
 # Hand-off files written by the multi-agent pipeline (docs/agents). Never commit.
 .agent-run/
+
+# TypeScript incremental build state (regenerated on every type-check)
+*.tsbuildinfo

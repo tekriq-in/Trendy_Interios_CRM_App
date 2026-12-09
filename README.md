@@ -46,6 +46,7 @@ docs/           Architecture, setup, integrations, roadmap
 | [docs/GIT_RULES.md](docs/GIT_RULES.md) | Branch strategy and commit conventions |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Production runbook: config, deploy, rollback, backups, troubleshooting |
 | [docs/CI_CD.md](docs/CI_CD.md) | CI and deploy pipeline, required secrets |
+| [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | Whole-flow manual test plan (web + mobile) and QA scripts |
 | [docs/SOW.md](docs/SOW.md) | Statement of work — source of truth |
 
 ---

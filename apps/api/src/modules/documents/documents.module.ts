@@ -6,6 +6,7 @@ import { TIDocument, TIDocumentSchema } from './schemas/document.schema';
 import { DriveModule } from '../drive/drive.module';
 import { ActivityLogModule } from '../activity-log/activity-log.module';
 import { Project, ProjectSchema } from '../projects/schemas/project.schema';
+import { ProjectAccessModule } from '../../common/access/project-access.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { Project, ProjectSchema } from '../projects/schemas/project.schema';
     ]),
     DriveModule,
     ActivityLogModule,
+    ProjectAccessModule,
   ],
   providers: [DocumentsService],
   controllers: [DocumentsController],

@@ -39,14 +39,14 @@ export class DocumentsController {
   upload(
     @UploadedFile() file: Express.Multer.File,
     @Body() meta: { projectId?: string; departmentId?: string; type?: string },
-    @CurrentUser() actor: { _id: string },
+    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
   ) {
     // No `file` part (or a rejected one) used to crash with a 500 on file.buffer.
     if (!file) throw new BadRequestException('document.file_required');
     return this.service.upload(
       { buffer: file.buffer, originalname: file.originalname, mimetype: file.mimetype, size: file.size },
       meta,
-      actor._id,
+      actor,
     );
   }
 
@@ -59,8 +59,11 @@ export class DocumentsController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.service.findById(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+  ) {
+    return this.service.findById(id, actor);
   }
 
   @Delete(':id')

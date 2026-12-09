@@ -49,19 +49,19 @@ describe('ShadeCardService.reorder', () => {
       updateOne: jest.fn().mockResolvedValue({}),
       find: jest.fn().mockReturnValue({ sort: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue([]) }) }),
     };
+    const access = { assertAccess: jest.fn().mockResolvedValue(undefined) };
     const service = new ShadeCardService(
-      model as never, {} as never, {} as never, {} as never, {} as never, {} as never,
+      model as never, {} as never, {} as never, {} as never, {} as never, {} as never, access as never,
     );
-    // findByProject is not what is under test
-    jest.spyOn(service, 'findByProject').mockResolvedValue([] as never);
     return { service, model };
   }
+  const actor = { _id: new Types.ObjectId().toHexString(), rolePermissions: [] as string[] };
 
   it('scopes every update to the project in the URL (no cross-project renumbering)', async () => {
     const { service, model } = make();
     const projectId = oid();
     const [a, b] = [oid(), oid()];
-    await service.reorder(projectId, [a, b]);
+    await service.reorder(projectId, [a, b], actor);
     expect(model.updateOne).toHaveBeenCalledTimes(2);
     expect(model.updateOne).toHaveBeenNthCalledWith(
       1,
@@ -82,7 +82,9 @@ describe('ShadeCardService.reorder', () => {
     ['non-string element', [{ $ne: null }]],
   ])('rejects orderedIds that are %s, updating nothing', async (_label, ids) => {
     const { service, model } = make();
-    await expect(service.reorder(oid(), ids as never)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.reorder(oid(), ids as never, actor)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(model.updateOne).not.toHaveBeenCalled();
   });
 });
@@ -105,7 +107,9 @@ describe('ChatGroupsService.create input', () => {
 describe('DocumentsController.upload', () => {
   it('returns 400 when no file part was sent (was a TypeError -> 500)', () => {
     const controller = new DocumentsController({ upload: jest.fn() } as never);
-    expect(() => controller.upload(undefined as never, {}, { _id: oid() })).toThrow(
+    expect(() =>
+      controller.upload(undefined as never, {}, { _id: oid(), rolePermissions: [] }),
+    ).toThrow(
       BadRequestException,
     );
   });

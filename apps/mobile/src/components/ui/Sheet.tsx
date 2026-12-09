@@ -1,4 +1,4 @@
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,13 +9,14 @@ interface SheetProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  scrollViewStyle?: StyleProp<ViewStyle>;
 }
 
 /**
  * Bottom sheet for short forms. Closes from the X button, the Android back
  * button, or a tap on the dimmed area, and scrolls when the keyboard is up.
  */
-export function Sheet({ visible, title, onClose, children }: SheetProps) {
+export function Sheet({ visible, title, onClose, children, scrollViewStyle }: SheetProps) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -31,7 +32,7 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
               <Ionicons name="close" size={26} color={colors.textMuted} />
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScrollView style={scrollViewStyle} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {children}
           </ScrollView>
         </View>

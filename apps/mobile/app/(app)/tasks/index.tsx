@@ -1,4 +1,4 @@
-import { RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSelector } from 'react-redux';
@@ -12,7 +12,10 @@ import { SkeletonTaskRow } from '../../../src/components/Skeleton';
 import { Toast, useToast } from '../../../src/components/Toast';
 import { Chip, EmptyState, ErrorState, HeaderIconButton, ScreenHeader } from '../../../src/components/ui';
 import { TaskCard, type TaskRow } from '../../../src/components/project/TaskCard';
+import { AddPhotoSheet } from '../../../src/components/project/AddPhotoSheet';
+import { PendingPhotos } from '../../../src/components/project/PendingPhotos';
 import { CreateTaskSheet, type ProjectOption } from '../../../src/components/tasks/CreateTaskSheet';
+import type { PickedPhoto } from '../../../src/utils/photo';
 import { colors, font, spacing } from '../../../src/theme';
 
 interface ProjectRef extends ProjectOption {
@@ -52,8 +55,9 @@ export default function TasksScreen() {
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('open');
-  const [everyone, setEveryone] = useState(false);
+  const [scope, setScope] = useState<'mine' | 'team'>('mine');
   const [showCreate, setShowCreate] = useState(false);
+  const [photoTarget, setPhotoTarget] = useState<FlatTask | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -104,9 +108,9 @@ export default function TasksScreen() {
   const canCreate = can(PERMISSIONS.TASKS_CREATE);
   const canEdit = can(PERMISSIONS.TASKS_EDIT);
 
-  const mine = useMemo(
-    () => tasks.filter((x) => (canSeeOthers && everyone ? true : assigneeId(x) === userId)),
-    [tasks, everyone, canSeeOthers, userId],
+  const scopedTasks = useMemo(
+    () => tasks.filter((task) => (canSeeOthers && scope === 'team' ? true : assigneeId(task) === userId)),
+    [tasks, scope, canSeeOthers, userId],
   );
 
   const sections = useMemo(() => {
@@ -114,19 +118,21 @@ export default function TasksScreen() {
     return ORDER.map((status) => ({
       status,
       title: t(GROUP_KEY[status]),
-      data: mine.filter((x) => x.status === status && keep(x.status)),
+      data: scopedTasks.filter((x) => x.status === status && keep(x.status)),
     })).filter((sec) => sec.data.length > 0);
-  }, [mine, filter, t]);
+  }, [scopedTasks, filter, t]);
 
-  const openCount = mine.filter((x) => x.status !== 'done').length;
-  const doneCount = mine.length - openCount;
+  const openCount = scopedTasks.filter((x) => x.status !== 'done').length;
+  const doneCount = scopedTasks.length - openCount;
+  const activeCount = filter === 'open' ? openCount : filter === 'done' ? doneCount : scopedTasks.length;
+  const activeFilterLabel = filter === 'open' ? t('tasks.open') : filter === 'done' ? t('tasks.done') : t('tasks.all');
 
   return (
     <View style={styles.root}>
       <Toast message={toast.message} kind={toast.kind} visible={toast.visible} onHide={hideToast} />
       <ScreenHeader
         title={t('tasks.title')}
-        subtitle={mine.length ? `${openCount} ${t('tasks.open').toLowerCase()}` : undefined}
+        subtitle={!loading ? `${activeCount} ${activeFilterLabel.toLowerCase()}` : undefined}
         right={canCreate ? <HeaderIconButton icon="add" label={t('tasks.add')} onPress={() => setShowCreate(true)} /> : undefined}
       />
 
@@ -154,13 +160,33 @@ export default function TasksScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           contentContainerStyle={styles.list}
           ListHeaderComponent={
-            <View style={styles.filters}>
-              <Chip label={`${t('tasks.open')} (${openCount})`} selected={filter === 'open'} onPress={() => setFilter('open')} />
-              <Chip label={`${t('tasks.done')} (${doneCount})`} selected={filter === 'done'} onPress={() => setFilter('done')} />
-              <Chip label={t('tasks.all')} selected={filter === 'all'} onPress={() => setFilter('all')} />
+            <View>
               {canSeeOthers ? (
-                <Chip label={everyone ? t('tasks.everyone') : t('tasks.mine')} selected={everyone} onPress={() => setEveryone((v) => !v)} />
+                <View style={styles.scopeControl}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: scope === 'mine' }}
+                    onPress={() => setScope('mine')}
+                    style={[styles.scopeOption, scope === 'mine' && styles.scopeOptionSelected]}
+                  >
+                    <Text style={[styles.scopeText, scope === 'mine' && styles.scopeTextSelected]}>{t('tasks.mine')}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: scope === 'team' }}
+                    onPress={() => setScope('team')}
+                    style={[styles.scopeOption, scope === 'team' && styles.scopeOptionSelected]}
+                  >
+                    <Text style={[styles.scopeText, scope === 'team' && styles.scopeTextSelected]}>{t('tasks.teamTasks')}</Text>
+                  </Pressable>
+                </View>
               ) : null}
+              <View style={styles.filters}>
+                <Chip label={`${t('tasks.open')} (${openCount})`} selected={filter === 'open'} onPress={() => setFilter('open')} />
+                <Chip label={`${t('tasks.done')} (${doneCount})`} selected={filter === 'done'} onPress={() => setFilter('done')} />
+                <Chip label={`${t('tasks.all')} (${scopedTasks.length})`} selected={filter === 'all'} onPress={() => setFilter('all')} />
+              </View>
+              <PendingPhotos />
             </View>
           }
           ListEmptyComponent={
@@ -185,7 +211,7 @@ export default function TasksScreen() {
               canEdit={canEdit}
               onStart={() => actions.setStatus(item._id, 'in_progress')}
               onDone={() => actions.setStatus(item._id, 'done')}
-              onPhoto={() => actions.addPhoto({ projectId: item.projectId, departmentId: item.departmentId, taskId: item._id })}
+              onPhoto={() => setPhotoTarget(item)}
             />
           )}
         />
@@ -196,10 +222,22 @@ export default function TasksScreen() {
         onClose={() => setShowCreate(false)}
         projects={projects}
         userId={userId}
+        canAssignToOthers={canSeeOthers}
         onCreated={() => {
           showToast(t('tasks.created'), 'success');
           void load();
         }}
+      />
+      <AddPhotoSheet
+        visible={photoTarget !== null}
+        onClose={() => setPhotoTarget(null)}
+        onUpload={(photo: PickedPhoto, fileName: string) => photoTarget
+          ? actions.addPhoto(
+            { projectId: photoTarget.projectId, departmentId: photoTarget.departmentId, taskId: photoTarget._id },
+            photo,
+            fileName,
+          )
+          : Promise.resolve(false)}
       />
     </View>
   );
@@ -209,6 +247,11 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   skeletons: { padding: spacing.lg, gap: 8 },
   list: { padding: spacing.lg, paddingBottom: 40 },
+  scopeControl: { flexDirection: 'row', padding: 3, gap: 3, borderRadius: 12, backgroundColor: colors.surfaceMuted, marginBottom: spacing.md },
+  scopeOption: { flex: 1, minHeight: 42, paddingHorizontal: spacing.sm, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  scopeOptionSelected: { backgroundColor: colors.primary },
+  scopeText: { ...font.label, color: colors.textMuted, textAlign: 'center' },
+  scopeTextSelected: { color: colors.onPrimary },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
   sectionTitle: { ...font.h3, marginTop: spacing.lg, marginBottom: spacing.sm },
 });

@@ -1,17 +1,18 @@
 import { useEffect, useRef } from 'react';
-import { View, type ColorValue } from 'react-native';
+import { Platform, View, type ColorValue } from 'react-native';
 import { Tabs, Redirect } from 'expo-router';
+import Constants from 'expo-constants';
 import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
+import { PERMISSIONS } from '@ti/shared';
 import { syncOfflineQueue } from '../../src/services/sync.service';
-import { registerForPushNotifications } from '../../src/services/notifications.service';
 import type { RootState } from '../../src/store';
 import { SocketProvider, useSocket } from '../../src/context/socket.context';
-import { useLoadPermissions } from '../../src/hooks/usePermissions';
+import { useLoadPermissions, usePermissions } from '../../src/hooks/usePermissions';
 import { colors } from '../../src/theme';
 import { decodeJwt } from '../../src/utils/jwt';
 
@@ -34,6 +35,7 @@ function AppTabs() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { unreadMap } = useSocket();
+  const { can } = usePermissions();
   const totalUnread = Object.values(unreadMap).reduce((sum, n) => sum + n, 0);
 
   return (
@@ -66,6 +68,12 @@ function AppTabs() {
         options={{ title: t('nav.tasks'), tabBarIcon: tabIcon('checkbox', 'checkbox-outline') }}
       />
       <Tabs.Screen
+        name="approvals/index"
+        options={can(PERMISSIONS.APPROVALS_DECIDE)
+          ? { title: t('approvals.title'), tabBarIcon: tabIcon('clipboard', 'clipboard-outline') }
+          : { href: null }}
+      />
+      <Tabs.Screen
         name="chat"
         options={{
           title: t('nav.chat'),
@@ -90,14 +98,25 @@ export default function AppLayout() {
   useLoadPermissions();
 
   useEffect(() => {
-    registerForPushNotifications().catch(() => {});
-  }, []);
+    // Push registration is opt-in because Expo Go does not include the
+    // notifications native module. Set this flag only for a native build.
+    if (
+      !token ||
+      Platform.OS === 'web' ||
+      Constants.appOwnership === 'expo' ||
+      process.env.EXPO_PUBLIC_ENABLE_PUSH_NOTIFICATIONS !== 'true'
+    ) return;
+
+    import('../../src/services/notifications.service')
+      .then(({ registerForPushNotifications }) => registerForPushNotifications())
+      .catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
       const online = state.isConnected === true && state.isInternetReachable !== false;
       // Flush queued changes the moment we come back online.
-      if (online && wasConnected.current === false) {
+      if (online && wasConnected.current !== true) {
         syncOfflineQueue().catch(() => {});
       }
       wasConnected.current = online;

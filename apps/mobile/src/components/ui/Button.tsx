@@ -15,6 +15,7 @@ interface ButtonProps {
   /** Stretch to the full width of the parent (default true). */
   block?: boolean;
   accessibilityHint?: string;
+  labelNumberOfLines?: number;
 }
 
 const variantStyle: Record<Variant, { bg: string; fg: string; border: string }> = {
@@ -38,6 +39,7 @@ export function Button({
   disabled = false,
   block = true,
   accessibilityHint,
+  labelNumberOfLines,
 }: ButtonProps) {
   const v = variantStyle[variant];
   const inactive = disabled || loading;
@@ -61,7 +63,7 @@ export function Button({
       ) : (
         <View style={styles.row}>
           {icon ? <Ionicons name={icon} size={size.icon} color={v.fg} /> : null}
-          <Text style={[styles.label, { color: v.fg }]}>{label}</Text>
+          <Text numberOfLines={labelNumberOfLines} style={[styles.label, { color: v.fg }]}>{label}</Text>
         </View>
       )}
     </Pressable>

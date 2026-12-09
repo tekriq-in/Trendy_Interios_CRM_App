@@ -7,6 +7,7 @@ import { User } from '../users/schemas/user.schema';
 import { ActivityLogService } from '../activity-log/activity-log.service';
 import { ChatGroupsService } from '../chat-groups/chat-groups.service';
 import { HandoversService } from '../handovers/handovers.service';
+import { ProjectAccessService } from '../../common/access/project-access.service';
 import { PERMISSIONS, DEFAULT_STAGE_WEIGHTS } from '@ti/shared';
 
 import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto';
@@ -22,6 +23,7 @@ export class ProjectsService {
     private eventEmitter: EventEmitter2,
     private chatGroups: ChatGroupsService,
     private handoversService: HandoversService,
+    private access: ProjectAccessService,
   ) {}
 
   async findAll(user: { _id: string; rolePermissions: string[] }) {
@@ -90,12 +92,26 @@ export class ProjectsService {
   }
 
   async create(dto: CreateProjectDto, actorId: string) {
+    // The web form always sends firstStageId, but the API treats it as optional.
+    // A project with no stage cannot progress (no stage history, no SLA clock), so
+    // default to the first active department instead of silently creating one.
+    let firstStageId = dto.firstStageId;
+    if (!firstStageId) {
+      const first = (await this.projectModel.db
+        .model('Department')
+        .findOne({ isActive: { $ne: false } })
+        .sort({ order: 1 })
+        .select('_id')
+        .lean()) as { _id: Types.ObjectId } | null;
+      firstStageId = first ? String(first._id) : undefined;
+    }
+
     const project = await this.projectModel.create({
       client: new Types.ObjectId(dto.clientId),
       title: dto.title,
-      currentStage: dto.firstStageId ? new Types.ObjectId(dto.firstStageId) : undefined,
-      stageHistory: dto.firstStageId
-        ? [{ stage: new Types.ObjectId(dto.firstStageId), enteredAt: new Date() }]
+      currentStage: firstStageId ? new Types.ObjectId(firstStageId) : undefined,
+      stageHistory: firstStageId
+        ? [{ stage: new Types.ObjectId(firstStageId), enteredAt: new Date() }]
         : [],
       targetDate: dto.targetDate,
       assignedTeam: (dto.assignedTeamIds ?? []).map((id) => new Types.ObjectId(id)),
@@ -184,6 +200,9 @@ export class ProjectsService {
     if (!userPermissions.includes(PERMISSIONS.PROJECTS_ADVANCE_STAGE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
+    // Any user holding projects:advance_stage (including Employees) could move
+    // ANY project, assigned to them or not. Scope it like every other project action.
+    await this.access.assertAccess(projectId, { _id: actorId, rolePermissions: userPermissions });
 
     const project = await this.projectModel.findById(projectId);
     if (!project) throw new NotFoundException('project.not_found');
@@ -238,7 +257,8 @@ export class ProjectsService {
     return { success: true, progressPct };
   }
 
-  async getProgress(projectId: string) {
+  async getProgress(projectId: string, actor: { _id: string; rolePermissions: string[] }) {
+    await this.access.assertAccess(projectId, actor);
     const project = await this.projectModel
       .findById(projectId)
       .populate('currentStage', 'name')

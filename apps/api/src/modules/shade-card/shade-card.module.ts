@@ -4,6 +4,7 @@ import { ShadeCardEntry, ShadeCardEntrySchema } from './schemas/shade-card.schem
 import { ShadeCardService } from './shade-card.service';
 import { ShadeCardController } from './shade-card.controller';
 import { ShadeCardPdfService } from './shade-card-pdf.service';
+import { ProjectAccessModule } from '../../common/access/project-access.module';
 import { DriveModule } from '../drive/drive.module';
 import { WhatsAppModule } from '../whatsapp/whatsapp.module';
 import { Project, ProjectSchema } from '../projects/schemas/project.schema';
@@ -18,6 +19,7 @@ import { Approval, ApprovalSchema } from '../approvals/schemas/approval.schema';
     ]),
     DriveModule,
     WhatsAppModule,
+    ProjectAccessModule,
   ],
   controllers: [ShadeCardController],
   providers: [ShadeCardService, ShadeCardPdfService],

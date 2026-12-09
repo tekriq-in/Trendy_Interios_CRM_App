@@ -20,8 +20,9 @@ Source of truth for security decisions in the Trendy Interiors CRM. Keep this up
 
 ### MFA
 - TOTP (RFC 6238) via `otplib`. QR code generated server-side; the raw `base32` secret is **never** returned to the client after setup.
-- MFA is **mandatory** for any role that has `approvals:decide` or `blockers:trigger_sla` permissions.
-- Enforced in `JwtAuthGuard` — requests without a valid TOTP challenge are rejected 401.
+- **Policy:** MFA is meant to be mandatory for any role that has `approvals:decide` or `blockers:trigger_sla` permissions.
+- **Current status (verified 2026-12): NOT enforced.** Login only asks for a TOTP code when the user has already enabled MFA (`auth.service.ts`), and `JwtAuthGuard` does not check it, so a role with these permissions can approve client messages and trigger SLA with a password alone.
+- **Why it is not simply switched on:** the web and mobile apps only implement the login *challenge*, not the enrolment screen (QR scan + confirm). Enforcing today would lock every approver out. Building the enrolment flow in both apps, then enforcing it (e.g. a 403 `auth.mfa_required` for these permissions until `mfaEnabled`), is the open work.
 
 ---
 
@@ -45,8 +46,8 @@ Full list is in `packages/shared/src/constants/permissions.ts`. Critical system-
 | Slug | Notes |
 |------|-------|
 | `whatsapp:send_approved` | **System-only** — never assign to a user role. Fired internally after the approval gate. |
-| `approvals:decide` | Triggers MFA enforcement. MD and GM only. |
-| `blockers:trigger_sla` | Triggers MFA enforcement. MD only. |
+| `approvals:decide` | Intended to require MFA (not yet enforced, see MFA above). Held by MD, GM **and Department Head** by default. |
+| `blockers:trigger_sla` | Intended to require MFA (not yet enforced). MD only. |
 
 ---
 

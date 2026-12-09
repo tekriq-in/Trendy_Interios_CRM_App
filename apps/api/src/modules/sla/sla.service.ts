@@ -1,4 +1,10 @@
-import { Injectable, ForbiddenException, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron } from '@nestjs/schedule';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -82,6 +88,9 @@ export class SlaService {
 
     const slaByDeptId = new Map<string, number>();
     for (const s of slaSettings) {
+      // populate() yields null when the department was deleted; one orphaned
+      // setting used to crash the whole report with a 500 for every user.
+      if (!s.department) continue;
       const deptId = String((s.department as unknown as { _id: Types.ObjectId })._id ?? s.department);
       slaByDeptId.set(deptId, s.defaultHours);
     }
@@ -124,6 +133,25 @@ export class SlaService {
   ) {
     if (!actor.rolePermissions.includes(PERMISSIONS.SLA_EDIT)) {
       throw new ForbiddenException('auth.insufficient_permissions');
+    }
+
+    // 1h .. 1 year. Rejects missing / NaN / negative / zero (which would mark
+    // every project as breached) before anything is written.
+    if (
+      typeof defaultHours !== 'number' ||
+      !Number.isFinite(defaultHours) ||
+      defaultHours < 1 ||
+      defaultHours > 8760
+    ) {
+      throw new BadRequestException('sla.invalid_hours');
+    }
+    if (!Types.ObjectId.isValid(departmentId)) {
+      throw new BadRequestException('validation.invalid_id');
+    }
+    // Without this the upsert below created an SLA row for a department that
+    // does not exist.
+    if (!(await this.departmentModel.exists({ _id: departmentId }))) {
+      throw new NotFoundException('department.not_found');
     }
 
     const sla = await this.slaModel.findOneAndUpdate(

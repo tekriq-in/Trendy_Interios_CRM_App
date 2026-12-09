@@ -7,6 +7,7 @@ import { Project, ProjectSchema } from '../projects/schemas/project.schema';
 import { ActivityLogModule } from '../activity-log/activity-log.module';
 import { WhatsAppModule } from '../whatsapp/whatsapp.module';
 import { MessageGeneratorModule } from '../message-generator/message-generator.module';
+import { ProjectAccessModule } from '../../common/access/project-access.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { MessageGeneratorModule } from '../message-generator/message-generator.m
     ActivityLogModule,
     WhatsAppModule,
     MessageGeneratorModule,
+    ProjectAccessModule,
   ],
   providers: [ApprovalsService],
   controllers: [ApprovalsController],

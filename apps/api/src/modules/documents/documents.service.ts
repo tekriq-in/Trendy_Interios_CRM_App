@@ -5,6 +5,7 @@ import { TIDocument, DocumentDoc } from './schemas/document.schema';
 import { Project, ProjectDocument } from '../projects/schemas/project.schema';
 import { DRIVE_SERVICE, IDriveService } from '../drive/drive.interface';
 import { ActivityLogService } from '../activity-log/activity-log.service';
+import { ProjectAccessService } from '../../common/access/project-access.service';
 import { PERMISSIONS } from '@ti/shared';
 
 /** React Native encodes spaces in multipart filenames as `%20` on some versions. */
@@ -25,6 +26,7 @@ export class DocumentsService {
     @InjectModel(Project.name) private projectModel: Model<ProjectDocument>,
     @Inject(DRIVE_SERVICE) private driveService: IDriveService,
     private activityLog: ActivityLogService,
+    private access: ProjectAccessService,
   ) {}
 
   async upload(
@@ -35,8 +37,13 @@ export class DocumentsService {
       type?: string;
       folderPath?: string;
     },
-    actorId: string,
+    actor: { _id: string; rolePermissions: string[] },
   ) {
+    const actorId = actor._id;
+    // Checked BEFORE the file is sent to the drive: an Employee could previously
+    // attach files to any project, assigned or not.
+    if (meta.projectId) await this.access.assertAccess(meta.projectId, actor);
+
     const fileName = normalizeUploadedFileName(file.originalname);
     const folderPath = meta.folderPath ?? `projects/${meta.projectId ?? 'general'}`;
     const result = await this.driveService.uploadFile(
@@ -91,9 +98,11 @@ export class DocumentsService {
       .lean();
   }
 
-  async findById(id: string) {
+  async findById(id: string, actor: { _id: string; rolePermissions: string[] }) {
     const doc = await this.docModel.findOne({ _id: id, isDeleted: false }).lean();
     if (!doc) throw new NotFoundException('document.not_found');
+    // A document id from another project used to be readable by anyone logged in.
+    if (doc.project) await this.access.assertAccess(String(doc.project), actor);
     return doc;
   }
 

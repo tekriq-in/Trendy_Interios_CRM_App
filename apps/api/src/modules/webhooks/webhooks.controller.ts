@@ -1,7 +1,10 @@
 import { Controller, Get, Post, Patch, Param, Query, Body, Headers, RawBodyRequest, Req, UseGuards, ForbiddenException, Logger } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { ConfigService } from '@nestjs/config';
+import { PERMISSIONS } from '@ti/shared';
 import { WebhooksService } from './webhooks.service';
 
 @Controller('webhooks')
@@ -21,7 +24,8 @@ export class WebhooksController {
     @Query('hub.challenge') challenge: string,
   ): number {
     const expected = this.config.get<string>('WA_VERIFY_TOKEN');
-    if (mode === 'subscribe' && token === expected) {
+    // Without a configured token, `undefined === undefined` would pass.
+    if (expected && mode === 'subscribe' && token === expected) {
       this.logger.log('WhatsApp webhook verified');
       return Number(challenge);
     }
@@ -36,6 +40,14 @@ export class WebhooksController {
     @Body() body: Record<string, unknown>,
   ): Promise<{ status: string }> {
     const appSecret = this.config.get<string>('META_APP_SECRET');
+    // Fail closed: with no app secret we cannot authenticate the sender, and
+    // this endpoint is public. Accepting unsigned payloads in production would
+    // let anyone forge "client replies". (Unsigned is still allowed in dev so
+    // the flow can be exercised locally without Meta.)
+    if (!appSecret && process.env.NODE_ENV === 'production') {
+      this.logger.warn('Rejected inbound WhatsApp webhook: META_APP_SECRET is not configured');
+      throw new ForbiddenException('Webhook not configured');
+    }
     if (appSecret) {
       if (!sig) throw new ForbiddenException('Missing signature');
       const rawBody = req.rawBody;
@@ -51,15 +63,20 @@ export class WebhooksController {
     return { status: 'ok' };
   }
 
-  /** Client reply inbox — authenticated MD/GM endpoint */
-  @UseGuards(JwtAuthGuard)
+  /**
+   * Client reply inbox — MD/GM only. Previously any logged-in user (including
+   * Employees, who must not see client conversations) could read it.
+   */
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions(PERMISSIONS.APPROVALS_DECIDE)
   @Get('client-messages')
   findClientMessages() {
     return this.webhooksService.findClientMessages();
   }
 
-  /** Mark a client message as read */
-  @UseGuards(JwtAuthGuard)
+  /** Mark a client message as read (same MD/GM restriction as the inbox) */
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions(PERMISSIONS.APPROVALS_DECIDE)
   @Patch('client-messages/:id/read')
   async markRead(@Param('id') id: string): Promise<{ ok: boolean }> {
     await this.webhooksService.markMessageRead(id);

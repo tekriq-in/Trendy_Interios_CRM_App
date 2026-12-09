@@ -8,6 +8,22 @@ import { DRIVE_SERVICE, IDriveService } from '../drive/drive.interface';
 import { WHATSAPP_SERVICE, IWhatsAppService } from '../whatsapp/whatsapp.interface';
 import { Project, ProjectDocument } from '../projects/schemas/project.schema';
 import { Approval, ApprovalDocument } from '../approvals/schemas/approval.schema';
+import { ProjectAccessService, type Actor } from '../../common/access/project-access.service';
+
+/**
+ * Makes free text safe to use inside a file name. The project title was used
+ * verbatim, so a title like "Kumar: 3BHK / Phase 2" (colon, slash) made the upload
+ * fail with ENOENT and "../" could escape the target folder.
+ */
+export function safeFileSegment(text: string): string {
+  return (
+    text
+      .normalize('NFKD')
+      .replace(/[^A-Za-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || 'Project'
+  );
+}
 
 @Injectable()
 export class ShadeCardService implements OnModuleInit {
@@ -20,6 +36,7 @@ export class ShadeCardService implements OnModuleInit {
     private pdfService: ShadeCardPdfService,
     @Inject(DRIVE_SERVICE) private drive: IDriveService,
     @Inject(WHATSAPP_SERVICE) private whatsapp: IWhatsAppService,
+    private access: ProjectAccessService,
   ) {}
 
   /**
@@ -60,14 +77,35 @@ export class ShadeCardService implements OnModuleInit {
     }
   }
 
-  async findByProject(projectId: string) {
+  /**
+   * Every public method below checks the caller may see the project first. The
+   * shade-card routes had no project check at all, so an Employee could read,
+   * add, edit, delete, reorder and even SEND (to the client) another project's card.
+   */
+  async findByProject(projectId: string, actor: Actor) {
+    await this.access.assertAccess(projectId, actor);
+    return this.loadEntries(projectId);
+  }
+
+  /** Unchecked read, for use only after access has already been asserted. */
+  private async loadEntries(projectId: string) {
     return this.model
       .find({ project: new Types.ObjectId(projectId) })
       .sort({ slNo: 1, createdAt: 1 })
       .lean();
   }
 
-  async create(projectId: string, dto: CreateShadeCardEntryDto, actorId: string) {
+  /** Resolves the project an entry belongs to and asserts access to it. */
+  private async assertEntryAccess(entryId: string, actor: Actor): Promise<void> {
+    if (!Types.ObjectId.isValid(entryId)) throw new NotFoundException('shade_card.not_found');
+    const entry = await this.model.findById(entryId).select('project').lean();
+    if (!entry) throw new NotFoundException('shade_card.not_found');
+    await this.access.assertAccess(String(entry.project), actor);
+  }
+
+  async create(projectId: string, dto: CreateShadeCardEntryDto, actor: Actor) {
+    await this.access.assertAccess(projectId, actor);
+    const actorId = actor._id;
     // Auto-assign slNo as next available if not provided
     if (dto.slNo == null) {
       const count = await this.model.countDocuments({ project: new Types.ObjectId(projectId) });
@@ -81,24 +119,28 @@ export class ShadeCardService implements OnModuleInit {
     return entry.save();
   }
 
-  async update(id: string, dto: UpdateShadeCardEntryDto, actorId: string) {
+  async update(id: string, dto: UpdateShadeCardEntryDto, actor: Actor) {
+    await this.assertEntryAccess(id, actor);
     const entry = await this.model.findByIdAndUpdate(
       id,
-      { ...dto, updatedBy: new Types.ObjectId(actorId) },
+      { ...dto, updatedBy: new Types.ObjectId(actor._id) },
       { new: true },
     );
     if (!entry) throw new NotFoundException('shade_card.not_found');
     return entry;
   }
 
-  async remove(id: string) {
+  async remove(id: string, actor: Actor) {
+    await this.assertEntryAccess(id, actor);
     const entry = await this.model.findByIdAndDelete(id);
     if (!entry) throw new NotFoundException('shade_card.not_found');
     return { deleted: true };
   }
 
   async suggestions(q: string, field: 'codeName' | 'area' | 'units') {
-    const regex = new RegExp(q, 'i');
+    // Escape: a raw user string like "(a+)+" is a catastrophic-backtracking
+    // pattern (same ReDoS class as VULN-001 in the clients search).
+    const regex = new RegExp(q.slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     if (field === 'codeName') {
       // Return value + photoUrl so the UI can pre-fill the swatch photo
       const results = await this.model.aggregate([
@@ -128,8 +170,10 @@ export class ShadeCardService implements OnModuleInit {
     return values.slice(0, 10).map((v) => ({ value: v, photoUrl: null }));
   }
 
-  async sendApproval(projectId: string, actorId: string) {
-    const entries = await this.findByProject(projectId);
+  async sendApproval(projectId: string, actor: Actor) {
+    await this.access.assertAccess(projectId, actor);
+    const actorId = actor._id;
+    const entries = await this.loadEntries(projectId);
     if (entries.length === 0) {
       throw new BadRequestException('shade_card.no_entries');
     }
@@ -161,7 +205,7 @@ export class ShadeCardService implements OnModuleInit {
     );
 
     // Upload to drive to get a public URL
-    const fileName = `Material_Approval_Sheet_${project.title.replace(/\s+/g, '_')}_R${revision}_${Date.now()}.pdf`;
+    const fileName = `Material_Approval_Sheet_${safeFileSegment(project.title)}_R${revision}_${Date.now()}.pdf`;
     const uploaded = await this.drive.uploadFile(pdfBuffer, fileName, 'application/pdf', 'shade-cards');
 
     // Send via WhatsApp if client has a phone number
@@ -192,12 +236,26 @@ export class ShadeCardService implements OnModuleInit {
     return { pdfUrl: uploaded.webViewLink, sentToPhone: client?.phone ?? null, revision, newEntries };
   }
 
-  async reorder(projectId: string, orderedIds: string[]) {
+  async reorder(projectId: string, orderedIds: string[], actor: Actor) {
+    if (
+      !Types.ObjectId.isValid(projectId) ||
+      !Array.isArray(orderedIds) ||
+      !orderedIds.every((id) => typeof id === 'string' && Types.ObjectId.isValid(id))
+    ) {
+      throw new BadRequestException('validation.invalid_id');
+    }
+    await this.access.assertAccess(projectId, actor);
+    // Scope every update to this project. Previously the entry ids were updated
+    // wherever they lived, so a caller could renumber another project's shade
+    // card by passing its entry ids under their own project's URL.
     await Promise.all(
       orderedIds.map((id, idx) =>
-        this.model.findByIdAndUpdate(id, { slNo: idx + 1 }),
+        this.model.updateOne(
+          { _id: id, project: new Types.ObjectId(projectId) },
+          { slNo: idx + 1 },
+        ),
       ),
     );
-    return this.findByProject(projectId);
+    return this.loadEntries(projectId);
   }
 }

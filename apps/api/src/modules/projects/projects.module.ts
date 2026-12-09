@@ -7,6 +7,7 @@ import { ActivityLogModule } from '../activity-log/activity-log.module';
 import { UsersModule } from '../users/users.module';
 import { ChatGroupsModule } from '../chat-groups/chat-groups.module';
 import { HandoversModule } from '../handovers/handovers.module';
+import { ProjectAccessModule } from '../../common/access/project-access.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { HandoversModule } from '../handovers/handovers.module';
     UsersModule,
     ChatGroupsModule,
     HandoversModule,
+    ProjectAccessModule,
   ],
   providers: [ProjectsService],
   controllers: [ProjectsController],

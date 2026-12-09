@@ -44,6 +44,8 @@ docs/           Architecture, setup, integrations, roadmap
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | MongoDB, Google Drive, WhatsApp, FCM, AI, MFA |
 | [docs/FUTURE_IMPROVEMENTS.md](docs/FUTURE_IMPROVEMENTS.md) | Roadmap, known limitations, completed work |
 | [docs/GIT_RULES.md](docs/GIT_RULES.md) | Branch strategy and commit conventions |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Production runbook: config, deploy, rollback, backups, troubleshooting |
+| [docs/CI_CD.md](docs/CI_CD.md) | CI and deploy pipeline, required secrets |
 | [docs/SOW.md](docs/SOW.md) | Statement of work — source of truth |
 
 ---

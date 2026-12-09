@@ -46,7 +46,7 @@ export class ChatGroupsController {
     @Param('targetUserId') targetUserId: string,
     @Request() req: { user: { _id: string } },
   ) {
-    return this.service.findOrCreateDM(req.user._id, targetUserId);
+    return this.service.openDirectMessage(req.user._id, targetUserId);
   }
 
   @Post(':id/members')

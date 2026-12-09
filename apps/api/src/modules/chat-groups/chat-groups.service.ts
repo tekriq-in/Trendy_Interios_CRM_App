@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { PERMISSIONS } from '@ti/shared';
@@ -149,7 +154,17 @@ export class ChatGroupsService {
   }
 
   async create(dto: CreateGroupDto, creatorId: string): Promise<ChatGroupDocument> {
-    const memberIds = [...new Set([creatorId, ...dto.memberIds])];
+    if (typeof dto.name !== 'string' || !dto.name.trim()) {
+      throw new BadRequestException('chat_group.name_required');
+    }
+    const requested: unknown = dto.memberIds ?? [];
+    if (
+      !Array.isArray(requested) ||
+      !requested.every((id) => typeof id === 'string' && Types.ObjectId.isValid(id))
+    ) {
+      throw new BadRequestException('validation.invalid_id');
+    }
+    const memberIds = [...new Set([creatorId, ...(requested as string[])])];
     const group = await this.groupModel.create({
       name: dto.name,
       type: 'custom' as ChatGroupType,
@@ -160,6 +175,23 @@ export class ChatGroupsService {
     });
     await group.populate('members', 'name email');
     return group;
+  }
+
+  /**
+   * Entry point for "message this person": validates the target before a DM
+   * group is created. Previously any string was accepted, so a typo or a
+   * deleted user produced an orphan chat group with a member that never exists.
+   */
+  async openDirectMessage(requesterId: string, targetUserId: string): Promise<ChatGroupDocument> {
+    if (!Types.ObjectId.isValid(targetUserId)) {
+      throw new BadRequestException('validation.invalid_id');
+    }
+    if (String(targetUserId) === String(requesterId)) {
+      throw new BadRequestException('chat_group.cannot_dm_self');
+    }
+    const target = await this.userModel.exists({ _id: targetUserId, isActive: true });
+    if (!target) throw new NotFoundException('user.not_found');
+    return this.findOrCreateDM(requesterId, targetUserId);
   }
 
   async findOrCreateDM(userId1: string, userId2: string): Promise<ChatGroupDocument> {

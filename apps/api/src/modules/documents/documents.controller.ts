@@ -41,6 +41,8 @@ export class DocumentsController {
     @Body() meta: { projectId?: string; departmentId?: string; type?: string },
     @CurrentUser() actor: { _id: string },
   ) {
+    // No `file` part (or a rejected one) used to crash with a 500 on file.buffer.
+    if (!file) throw new BadRequestException('document.file_required');
     return this.service.upload(
       { buffer: file.buffer, originalname: file.originalname, mimetype: file.mimetype, size: file.size },
       meta,

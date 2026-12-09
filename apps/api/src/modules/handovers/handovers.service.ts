@@ -16,6 +16,43 @@ function isDuplicateKeyError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
 }
 
+const CLIENT_REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
+
+/**
+ * The handover endpoints take an untyped body (no DTO), so the ValidationPipe
+ * never checks it. Without this, a non-string `clientRequestId` such as
+ * `{"$ne":null}` reached a Mongo query, and a non-array `proofFileIds` crashed
+ * with a 500. A missing `proofFileIds` is left to the existing
+ * `handover.proof_required` rule.
+ */
+export function assertValidRaiseInput(dto: {
+  projectId: unknown;
+  fromDepartmentId: unknown;
+  toDepartmentId: unknown;
+  proofFileIds?: unknown;
+  notes?: unknown;
+  clientRequestId?: unknown;
+}): void {
+  const isId = (v: unknown): boolean => typeof v === 'string' && Types.ObjectId.isValid(v);
+
+  if (![dto.projectId, dto.fromDepartmentId, dto.toDepartmentId].every(isId)) {
+    throw new BadRequestException('validation.invalid_id');
+  }
+  if (dto.proofFileIds !== undefined && dto.proofFileIds !== null) {
+    if (!Array.isArray(dto.proofFileIds) || !dto.proofFileIds.every(isId)) {
+      throw new BadRequestException('validation.invalid_id');
+    }
+  }
+  if (dto.clientRequestId !== undefined) {
+    if (typeof dto.clientRequestId !== 'string' || !CLIENT_REQUEST_ID.test(dto.clientRequestId)) {
+      throw new BadRequestException('validation.invalid_request_id');
+    }
+  }
+  if (dto.notes !== undefined && dto.notes !== null && typeof dto.notes !== 'string') {
+    throw new BadRequestException('validation.invalid_value');
+  }
+}
+
 /** The signed-in user. `department` comes from the user record (set by the JWT strategy). */
 export type HandoverActor = Actor & { department?: unknown };
 
@@ -136,6 +173,7 @@ export class HandoversService {
     if (!actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_RAISE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
+    assertValidRaiseInput(dto);
     await this.access.assertAccess(dto.projectId, actor);
 
     if (dto.clientRequestId) {

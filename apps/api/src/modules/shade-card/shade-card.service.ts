@@ -193,9 +193,22 @@ export class ShadeCardService implements OnModuleInit {
   }
 
   async reorder(projectId: string, orderedIds: string[]) {
+    if (
+      !Types.ObjectId.isValid(projectId) ||
+      !Array.isArray(orderedIds) ||
+      !orderedIds.every((id) => typeof id === 'string' && Types.ObjectId.isValid(id))
+    ) {
+      throw new BadRequestException('validation.invalid_id');
+    }
+    // Scope every update to this project. Previously the entry ids were updated
+    // wherever they lived, so a caller could renumber another project's shade
+    // card by passing its entry ids under their own project's URL.
     await Promise.all(
       orderedIds.map((id, idx) =>
-        this.model.findByIdAndUpdate(id, { slNo: idx + 1 }),
+        this.model.updateOne(
+          { _id: id, project: new Types.ObjectId(projectId) },
+          { slNo: idx + 1 },
+        ),
       ),
     );
     return this.findByProject(projectId);

@@ -16,6 +16,33 @@ function sanitizePermissions(permissions: string[]): string[] {
   return permissions.filter((p) => !SYSTEM_SLUGS.has(p));
 }
 
+/**
+ * Role endpoints take an untyped body, so nothing validated it: a missing
+ * `permissions` crashed with a 500, and `...dto` was written straight to the
+ * database, letting a caller set fields such as `isSystem`. Only `name` and
+ * `permissions` are accepted, and both are type-checked.
+ */
+export function parseRoleInput(
+  dto: { name?: unknown; permissions?: unknown },
+  { requireAll }: { requireAll: boolean },
+): { name?: string; permissions?: string[] } {
+  const out: { name?: string; permissions?: string[] } = {};
+
+  if (dto.name !== undefined || requireAll) {
+    if (typeof dto.name !== 'string' || !dto.name.trim() || dto.name.length > 100) {
+      throw new BadRequestException('role.name_invalid');
+    }
+    out.name = dto.name.trim();
+  }
+  if (dto.permissions !== undefined || requireAll) {
+    if (!Array.isArray(dto.permissions) || !dto.permissions.every((p) => typeof p === 'string')) {
+      throw new BadRequestException('role.permissions_invalid');
+    }
+    out.permissions = sanitizePermissions(dto.permissions as string[]);
+  }
+  return out;
+}
+
 @Injectable()
 export class RolesService {
   constructor(
@@ -34,12 +61,13 @@ export class RolesService {
   }
 
   async create(dto: { name: string; permissions: string[] }, actorId: string) {
-    const existing = await this.roleModel.findOne({ name: dto.name });
+    const input = parseRoleInput(dto, { requireAll: true });
+    const existing = await this.roleModel.findOne({ name: input.name });
     if (existing) throw new ConflictException('role.name_taken');
 
     const role = await this.roleModel.create({
-      ...dto,
-      permissions: sanitizePermissions(dto.permissions),
+      name: input.name,
+      permissions: input.permissions,
       isSystem: false,
     });
     await this.activityLog.record({
@@ -52,10 +80,7 @@ export class RolesService {
   }
 
   async update(id: string, dto: { name?: string; permissions?: string[] }, actorId: string) {
-    const sanitized = {
-      ...dto,
-      ...(dto.permissions ? { permissions: sanitizePermissions(dto.permissions) } : {}),
-    };
+    const sanitized = parseRoleInput(dto, { requireAll: false });
     const role = await this.roleModel.findByIdAndUpdate(id, sanitized, { new: true });
     if (!role) throw new NotFoundException('role.not_found');
     await this.activityLog.record({

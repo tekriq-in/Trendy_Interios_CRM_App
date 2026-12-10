@@ -1,4 +1,4 @@
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -29,23 +29,36 @@ export default function ProfileScreen() {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const user = useCurrentUser();
+  const accessToken = useSelector((s: RootState) => s.auth.accessToken);
   const refreshToken = useSelector((s: RootState) => s.auth.refreshToken);
   const language = useSelector((s: RootState) => s.ui.language);
   const queue = useSelector((s: RootState) => s.offlineQueue.queue);
   const failedCount = queue.filter((q) => q.failed).length;
   const pending = queue.length - failedCount;
 
-  async function signOut() {
-    // Best effort: revoke the refresh token on the server, but always sign out locally.
-    if (refreshToken) await api.post('/auth/logout', { refreshToken }).catch(() => {});
+  function signOut() {
+    // Revoke the refresh token in the background; local sign-out must work offline too.
+    if (accessToken && refreshToken) {
+      void api.post(
+        '/auth/logout',
+        { refreshToken },
+        { headers: { Authorization: `Bearer ${accessToken}` }, timeout: 5000 },
+      ).catch(() => {});
+    }
     dispatch(clearAuth());
     router.replace('/login');
   }
 
   function confirmSignOut() {
-    Alert.alert(t('profile.signOutConfirmTitle'), t('profile.signOutConfirmMessage'), [
+    const title = t('profile.signOutConfirmTitle');
+    const message = t('profile.signOutConfirmMessage');
+    if (Platform.OS === 'web') {
+      signOut();
+      return;
+    }
+    Alert.alert(title, message, [
       { text: t('common.cancel'), style: 'cancel' },
-      { text: t('profile.signOut'), style: 'destructive', onPress: () => void signOut() },
+      { text: t('profile.signOut'), style: 'destructive', onPress: signOut },
     ]);
   }
 
@@ -93,20 +106,25 @@ export default function ProfileScreen() {
         </View>
 
         <Text style={styles.section}>{t('profile.sync')}</Text>
-        <Card style={styles.syncCard}>
-          <Ionicons
-            name={failedCount > 0 ? 'alert-circle' : pending === 0 ? 'checkmark-circle' : 'sync'}
-            size={26}
-            color={failedCount > 0 ? colors.danger : pending === 0 ? colors.success : colors.info}
-          />
-          <Text style={styles.syncText}>
-            {failedCount > 0
-              ? t('common.failedSync', { count: failedCount })
-              : pending === 0
-                ? t('profile.allSynced')
-                : t('common.pendingSync', { count: pending })}
-          </Text>
-        </Card>
+        <View style={styles.statusActionsRow}>
+          <Card style={[styles.syncCard, styles.syncCardCompact]}>
+            <Ionicons
+              name={failedCount > 0 ? 'alert-circle' : pending === 0 ? 'checkmark-circle' : 'sync'}
+              size={24}
+              color={failedCount > 0 ? colors.danger : pending === 0 ? colors.success : colors.info}
+            />
+            <Text style={styles.syncText} numberOfLines={2}>
+              {failedCount > 0
+                ? t('common.failedSync', { count: failedCount })
+                : pending === 0
+                  ? t('profile.allSynced')
+                  : t('common.pendingSync', { count: pending })}
+            </Text>
+          </Card>
+          <View style={styles.signOutWrap}>
+            <Button label={t('profile.signOut')} icon="log-out-outline" variant="danger" block={false} labelNumberOfLines={1} onPress={confirmSignOut} />
+          </View>
+        </View>
         {failedCount > 0 ? (
           <View style={styles.failedActions}>
             <View style={styles.flex}>
@@ -118,8 +136,6 @@ export default function ProfileScreen() {
           </View>
         ) : null}
 
-        <View style={{ height: spacing.xl }} />
-        <Button label={t('profile.signOut')} icon="log-out-outline" variant="danger" onPress={confirmSignOut} />
       </ScrollView>
     </View>
   );
@@ -141,9 +157,12 @@ const styles = StyleSheet.create({
   avatarText: { color: colors.onPrimary, fontSize: 22, fontWeight: '800' },
   name: { ...font.h2 },
   meta: { ...font.caption, marginTop: 2 },
-  section: { ...font.h3, marginTop: spacing.xl, marginBottom: spacing.md },
+  section: { ...font.h3, marginTop: spacing.lg, marginBottom: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.md },
-  syncCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  statusActionsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: spacing.sm },
+  syncCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  syncCardCompact: { flex: 1, flexBasis: 160, minWidth: 148, padding: spacing.md },
+  signOutWrap: { minWidth: 168, flexGrow: 0, flexShrink: 0, justifyContent: 'center' },
   syncText: { ...font.bodyStrong, flex: 1 },
   failedActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 });

@@ -6,6 +6,7 @@ import { ProjectsService } from '../src/modules/projects/projects.service';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 import { ChatGroupsService } from '../src/modules/chat-groups/chat-groups.service';
 import { HandoversService } from '../src/modules/handovers/handovers.service';
+import { ProjectAccessService } from '../src/common/access/project-access.service';
 import { PERMISSIONS } from '@ti/shared';
 
 const mockProject = {
@@ -59,6 +60,7 @@ describe('Permission Scoping — Employee project isolation', () => {
         { provide: EventEmitter2, useValue: mockEventEmitter },
         { provide: ChatGroupsService, useValue: mockChatGroups },
         { provide: HandoversService, useValue: mockHandovers },
+        { provide: ProjectAccessService, useValue: { assertAccess: jest.fn().mockResolvedValue(undefined) } },
       ],
     }).compile();
 

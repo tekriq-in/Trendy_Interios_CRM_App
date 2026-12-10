@@ -369,6 +369,7 @@ describe('ChatGroupsService.canAccessChannel', () => {
         { provide: getModelToken('ChatGroup'), useValue: groupModel },
         { provide: getModelToken('Message'), useValue: {} },
         { provide: getModelToken('Department'), useValue: {} },
+        { provide: getModelToken('User'), useValue: {} },
       ],
     }).compile();
     service = mod.get(ChatGroupsService);

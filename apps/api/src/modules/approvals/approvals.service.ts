@@ -8,6 +8,7 @@ import { PERMISSIONS } from '@ti/shared';
 import { WHATSAPP_SERVICE, IWhatsAppService } from '../whatsapp/whatsapp.interface';
 import { MessageGeneratorService, GenerateMessageDto, GenerateMessageResult } from '../message-generator/message-generator.service';
 import { Project, ProjectDocument } from '../projects/schemas/project.schema';
+import { ProjectAccessService } from '../../common/access/project-access.service';
 
 @Injectable()
 export class ApprovalsService {
@@ -18,6 +19,7 @@ export class ApprovalsService {
     @Inject(WHATSAPP_SERVICE) private whatsapp: IWhatsAppService,
     private messageGenerator: MessageGeneratorService,
     private eventEmitter: EventEmitter2,
+    private access: ProjectAccessService,
   ) {}
 
   findAll() {
@@ -115,6 +117,11 @@ export class ApprovalsService {
     if (!actor.rolePermissions.includes(PERMISSIONS.APPROVALS_REQUEST)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
+
+    // An Employee could raise a client-facing approval for ANY project, including
+    // ones they are not assigned to, putting words in front of an MD/GM about a
+    // client they have no business with.
+    await this.access.assertAccess(dto.projectId, actor);
 
     if (dto.kind === 'client_update' && !dto.generatedMessage?.trim()) {
       throw new BadRequestException('approval.client_update_requires_generated_message');

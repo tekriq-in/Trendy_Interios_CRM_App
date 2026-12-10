@@ -60,8 +60,13 @@ async function send(action: QueuedAction): Promise<void> {
         store.dispatch(updatePayload({ id: action.id, payload: { proofFileIds: [...proofFileIds] } }));
       }
 
+<<<<<<< HEAD
       const { projectId: _projectId, proofPhotos: _proofPhotos, proofFileIds: _proofFileIds, ...handover } = action.payload;
       await api.post(`/projects/${projectId}/mobile-handovers`, { ...handover, proofFileIds });
+=======
+      const { proofPhotos: _proofPhotos, proofFileIds: _proofFileIds, ...handover } = action.payload;
+      await api.post('/handovers', { ...handover, proofFileIds });
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       break;
     }
     case 'document_upload': {
@@ -72,6 +77,7 @@ async function send(action: QueuedAction): Promise<void> {
         name: action.payload.fileName as string,
       } as unknown as Blob);
       if (action.payload.projectId) form.append('projectId', action.payload.projectId as string);
+      if (action.payload.departmentId) form.append('departmentId', action.payload.departmentId as string);
       if (action.payload.type) form.append('type', action.payload.type as string);
       await api.post('/documents/upload', form, {
         headers: { 'Content-Type': 'multipart/form-data' },

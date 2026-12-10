@@ -67,14 +67,14 @@ export function AddPurchaseItemSheet({ visible, projectId, items, onClose, onSav
   }
 
   return (
-    <Sheet visible={visible} title={t('purchase.add')} onClose={onClose}>
-      <TextField label={`${t('purchase.item')} *`} value={form.item} onChangeText={set('item')} autoCapitalize="sentences" />
-      <TextField label={`${t('purchase.quantity')} *`} value={form.quantity} onChangeText={set('quantity')} keyboardType="decimal-pad" />
-      <TextField label={t('purchase.area')} value={form.area} onChangeText={set('area')} />
-      <TextField label={t('purchase.brand')} value={form.brand} onChangeText={set('brand')} />
-      <TextField label={t('purchase.code')} value={form.code} onChangeText={set('code')} autoCapitalize="characters" />
-      <TextField label={t('purchase.size')} value={form.size} onChangeText={set('size')} />
-      <TextField label={t('purchase.finish')} value={form.finish} onChangeText={set('finish')} />
+    <Sheet visible={visible} title={t('purchase.add')} onClose={onClose} scrollViewStyle={styles.formScroll}>
+      <TextField compact label={`${t('purchase.item')} *`} value={form.item} onChangeText={set('item')} autoCapitalize="sentences" />
+      <TextField compact label={`${t('purchase.quantity')} *`} value={form.quantity} onChangeText={set('quantity')} keyboardType="decimal-pad" />
+      <TextField compact label={t('purchase.area')} value={form.area} onChangeText={set('area')} />
+      <TextField compact label={t('purchase.brand')} value={form.brand} onChangeText={set('brand')} />
+      <TextField compact label={t('purchase.code')} value={form.code} onChangeText={set('code')} autoCapitalize="characters" />
+      <TextField compact label={t('purchase.size')} value={form.size} onChangeText={set('size')} />
+      <TextField compact label={t('purchase.finish')} value={form.finish} onChangeText={set('finish')} />
 
       {match ? (
         <Text style={styles.hint}>
@@ -89,6 +89,7 @@ export function AddPurchaseItemSheet({ visible, projectId, items, onClose, onSav
 }
 
 const styles = StyleSheet.create({
+  formScroll: { flexShrink: 1 },
   hint: { color: colors.info, backgroundColor: colors.infoSoft, fontSize: 14, fontWeight: '600', padding: 12, borderRadius: radius.md, marginBottom: spacing.md },
   error: { color: colors.danger, fontSize: 15, fontWeight: '600', backgroundColor: colors.dangerSoft, padding: 12, borderRadius: radius.md, marginBottom: spacing.md },
 });

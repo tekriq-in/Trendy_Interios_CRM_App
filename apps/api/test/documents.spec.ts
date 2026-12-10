@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import { DocumentsService } from '../src/modules/documents/documents.service';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 import { DRIVE_SERVICE } from '../src/modules/drive/drive.interface';
+import { ProjectAccessService } from '../src/common/access/project-access.service';
 
 const mockDocumentModel = {
   find: jest.fn(),
@@ -24,6 +25,7 @@ describe('DocumentsService', () => {
         { provide: getModelToken('Project'), useValue: mockProjectModel },
         { provide: DRIVE_SERVICE, useValue: {} },
         { provide: ActivityLogService, useValue: { record: jest.fn() } },
+        { provide: ProjectAccessService, useValue: { assertAccess: jest.fn().mockResolvedValue(undefined) } },
       ],
     }).compile();
 

@@ -1,5 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import { randomUUID } from 'expo-crypto';
+import { createRequestId } from '../../utils/request-id';
 
 export interface QueuedAction {
   id: string;
@@ -28,7 +28,7 @@ export const offlineQueueSlice = createSlice({
     enqueue: (state, action: PayloadAction<Omit<QueuedAction, 'id' | 'createdAt' | 'retries' | 'failed'>>) => {
       state.queue.push({
         ...action.payload,
-        id: randomUUID(),
+        id: createRequestId(),
         createdAt: new Date().toISOString(),
         retries: 0,
       });

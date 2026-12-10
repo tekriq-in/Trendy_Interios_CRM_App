@@ -19,8 +19,13 @@ import { RaiseBlockerSheet } from '../../../../src/components/project/RaiseBlock
 import { RejectHandoverSheet } from '../../../../src/components/project/RejectHandoverSheet';
 import { PendingPhotos } from '../../../../src/components/project/PendingPhotos';
 import { PendingHandovers } from '../../../../src/components/project/PendingHandovers';
+<<<<<<< HEAD
 import { CreateTaskSheet } from '../../../../src/components/tasks/CreateTaskSheet';
 import { EditTaskSheet } from '../../../../src/components/tasks/EditTaskSheet';
+=======
+import { AddPhotoSheet } from '../../../../src/components/project/AddPhotoSheet';
+import type { PickedPhoto } from '../../../../src/utils/photo';
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 import type { RootState } from '../../../../src/store';
 import { colors, font, radius, spacing } from '../../../../src/theme';
 
@@ -34,6 +39,25 @@ interface ProjectData {
   client?: { name?: string; phone?: string };
   currentStage?: { _id: string; name: string } | string;
 }
+<<<<<<< HEAD
+=======
+interface DocRow {
+  _id: string;
+  fileName: string;
+  driveLink: string;
+  mimeType: string;
+  type: string;
+}
+
+function displayFileName(fileName: string): string {
+  try {
+    return decodeURIComponent(fileName);
+  } catch {
+    return fileName;
+  }
+}
+
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 export default function ProjectDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, i18n } = useTranslation();
@@ -42,7 +66,10 @@ export default function ProjectDetailScreen() {
   const pendingHandoverCount = useSelector((state: RootState) =>
     state.offlineQueue.queue.filter((item) => item.type === 'handover_create' && item.payload.projectId === id).length,
   );
+<<<<<<< HEAD
   const currentUserId = useSelector((state: RootState) => state.auth.userId);
+=======
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 
   const [project, setProject] = useState<ProjectData | null>(null);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
@@ -55,8 +82,12 @@ export default function ProjectDetailScreen() {
 
   const [showHandover, setShowHandover] = useState(false);
   const [showBlocker, setShowBlocker] = useState(false);
+<<<<<<< HEAD
   const [showCreateTask, setShowCreateTask] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskRow | null>(null);
+=======
+  const [photoTarget, setPhotoTarget] = useState<{ taskId?: string } | null>(null);
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   const [rejecting, setRejecting] = useState<HandoverRow | null>(null);
 
   const load = useCallback(async () => {
@@ -198,6 +229,10 @@ export default function ProjectDetailScreen() {
           {dueFmt ? <Text style={styles.target}>{t('project.targetDate')}: {dueFmt}</Text> : null}
         </Card>
 
+<<<<<<< HEAD
+=======
+        {/* Keep queued photos near the top so they are visible after capture. */}
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
         <PendingPhotos projectId={id} />
 
         {/* Stage stepper */}
@@ -211,7 +246,7 @@ export default function ProjectDetailScreen() {
         {/* Quick actions */}
         <Text style={styles.section}>{t('project.actions')}</Text>
         <View style={styles.grid}>
-          {canUpload ? <Action icon="camera" label={t('project.addPhoto')} onPress={() => taskActions.addPhoto({ projectId: id, departmentId: currentStage?._id })} /> : null}
+          {canUpload ? <Action icon="camera" label={t('project.addPhoto')} onPress={() => setPhotoTarget({})} /> : null}
           {canRaiseBlocker ? <Action icon="warning" label={t('project.raiseBlocker')} onPress={() => setShowBlocker(true)} tone="danger" /> : null}
           <Action icon="chatbubbles" label={t('project.chat')} onPress={() => router.push(`/projects/${id}/chat` as never)} />
           <Action icon="cart" label={t('project.items')} onPress={() => router.push(`/projects/${id}/purchase-items` as never)} />
@@ -243,8 +278,12 @@ export default function ProjectDetailScreen() {
               canEdit={canEditTasks}
               onStart={() => taskActions.setStatus(task._id, 'in_progress')}
               onDone={() => taskActions.setStatus(task._id, 'done')}
+<<<<<<< HEAD
               onPhoto={() => taskActions.addPhoto({ projectId: id, departmentId: currentStage?._id, taskId: task._id })}
               onEdit={() => setEditingTask(task)}
+=======
+              onPhoto={() => setPhotoTarget({ taskId: task._id })}
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
             />
           ))
         )}
@@ -278,7 +317,35 @@ export default function ProjectDetailScreen() {
               onAccept={() => handoverAction(h, 'accept')}
               onReject={() => setRejecting(h)}
             />
+<<<<<<< HEAD
         ))}
+=======
+          ))}
+
+        {/* Documents */}
+        {docs.length > 0 ? (
+          <>
+            <Text style={styles.section}>{t('project.documents')}</Text>
+            {docs.map((d) => (
+              <Card
+                key={d._id}
+                style={styles.doc}
+                onPress={() => WebBrowser.openBrowserAsync(d.driveLink)}
+                accessibilityLabel={d.fileName}
+              >
+                <View style={styles.docIcon}>
+                  <Ionicons name={d.mimeType.includes('pdf') ? 'document-text' : 'image'} size={22} color={colors.primary} />
+                </View>
+                <View style={styles.flex}>
+                  <Text style={font.bodyStrong} numberOfLines={1}>{displayFileName(d.fileName)}</Text>
+                  <Text style={font.caption}>{d.type.replace('drawing_', '').replace(/_/g, ' ')}</Text>
+                </View>
+                <Text style={styles.view}>{t('project.view')}</Text>
+              </Card>
+            ))}
+          </>
+        ) : null}
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       </ScrollView>
 
       {/* Sheets */}
@@ -289,11 +356,16 @@ export default function ProjectDetailScreen() {
           projectId={id}
           from={currentStage}
           to={nextStage}
+<<<<<<< HEAD
           onRaised={(queued, autoApproved) => {
             showToast(
               queued ? t('task.savedOffline') : autoApproved ? t('handover.autoApproved') : t('handover.submitted'),
               queued ? 'info' : 'success',
             );
+=======
+          onRaised={(queued) => {
+            showToast(queued ? t('task.savedOffline') : t('handover.submitted'), queued ? 'info' : 'success');
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
             if (!queued) void load();
           }}
         />
@@ -305,6 +377,7 @@ export default function ProjectDetailScreen() {
         onRaised={(queued) => showToast(queued ? t('task.savedOffline') : t('blocker.raised'), queued ? 'info' : 'success')}
       />
       <RejectHandoverSheet handover={rejecting} onClose={() => setRejecting(null)} onRejected={() => void load()} />
+<<<<<<< HEAD
       <CreateTaskSheet
         visible={showCreateTask}
         onClose={() => setShowCreateTask(false)}
@@ -323,6 +396,16 @@ export default function ProjectDetailScreen() {
           showToast(t('tasks.updated'), 'success');
           void load();
         }}
+=======
+      <AddPhotoSheet
+        visible={photoTarget !== null}
+        onClose={() => setPhotoTarget(null)}
+        onUpload={(photo: PickedPhoto, fileName: string) => taskActions.addPhoto(
+          { projectId: id, departmentId: currentStage?._id, taskId: photoTarget?.taskId },
+          photo,
+          fileName,
+        )}
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       />
     </View>
   );

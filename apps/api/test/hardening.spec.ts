@@ -54,6 +54,27 @@ describe('AllExceptionsFilter', () => {
     expect(JSON.stringify(body)).not.toContain('mongodb://');
   });
 
+  it.each([
+    ['BSONError', undefined, 400, 'validation.invalid_id'],
+    ['CastError', undefined, 400, 'validation.invalid_value'],
+    ['ValidationError', undefined, 400, 'validation.failed'],
+    ['MongoServerError', 11000, 409, 'validation.duplicate'],
+  ])('answers %s with a 4xx instead of a 500', (name, code, status, message) => {
+    const { host, status: st, json } = httpHost(req);
+    const err = Object.assign(new Error('E11000 dup key {"secret":"x"}'), { name, code });
+    filter.catch(err, host);
+    expect(st).toHaveBeenCalledWith(status);
+    const body = json.mock.calls[0][0];
+    expect(body.message).toBe(message);
+    expect(JSON.stringify(body)).not.toContain('secret'); // driver text is never echoed
+  });
+
+  it('still returns 500 for genuine server faults', () => {
+    const { host, status } = httpHost(req);
+    filter.catch(Object.assign(new Error('boom'), { name: 'MongoNetworkError' }), host);
+    expect(status).toHaveBeenCalledWith(500);
+  });
+
   it('handles non-Error throwables', () => {
     const { host, status } = httpHost(req);
     filter.catch('boom', host);

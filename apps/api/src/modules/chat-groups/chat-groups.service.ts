@@ -1,10 +1,16 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { PERMISSIONS } from '@ti/shared';
 import { ChatGroup, ChatGroupDocument, ChatGroupType } from './chat-group.schema';
 import { Message } from '../messages/messages.schema';
 import { Department, DepartmentDocument } from '../departments/schemas/department.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
 
 export interface CreateGroupDto {
   name: string;
@@ -17,6 +23,7 @@ export class ChatGroupsService {
     @InjectModel(ChatGroup.name) private groupModel: Model<ChatGroupDocument>,
     @InjectModel(Message.name) private messageModel: Model<Message & { _id: unknown }>,
     @InjectModel(Department.name) private departmentModel: Model<DepartmentDocument>,
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
   ) {}
 
   /**
@@ -147,7 +154,17 @@ export class ChatGroupsService {
   }
 
   async create(dto: CreateGroupDto, creatorId: string): Promise<ChatGroupDocument> {
-    const memberIds = [...new Set([creatorId, ...dto.memberIds])];
+    if (typeof dto.name !== 'string' || !dto.name.trim()) {
+      throw new BadRequestException('chat_group.name_required');
+    }
+    const requested: unknown = dto.memberIds ?? [];
+    if (
+      !Array.isArray(requested) ||
+      !requested.every((id) => typeof id === 'string' && Types.ObjectId.isValid(id))
+    ) {
+      throw new BadRequestException('validation.invalid_id');
+    }
+    const memberIds = [...new Set([creatorId, ...(requested as string[])])];
     const group = await this.groupModel.create({
       name: dto.name,
       type: 'custom' as ChatGroupType,
@@ -158,6 +175,23 @@ export class ChatGroupsService {
     });
     await group.populate('members', 'name email');
     return group;
+  }
+
+  /**
+   * Entry point for "message this person": validates the target before a DM
+   * group is created. Previously any string was accepted, so a typo or a
+   * deleted user produced an orphan chat group with a member that never exists.
+   */
+  async openDirectMessage(requesterId: string, targetUserId: string): Promise<ChatGroupDocument> {
+    if (!Types.ObjectId.isValid(targetUserId)) {
+      throw new BadRequestException('validation.invalid_id');
+    }
+    if (String(targetUserId) === String(requesterId)) {
+      throw new BadRequestException('chat_group.cannot_dm_self');
+    }
+    const target = await this.userModel.exists({ _id: targetUserId, isActive: true });
+    if (!target) throw new NotFoundException('user.not_found');
+    return this.findOrCreateDM(requesterId, targetUserId);
   }
 
   async findOrCreateDM(userId1: string, userId2: string): Promise<ChatGroupDocument> {
@@ -302,13 +336,44 @@ export class ChatGroupsService {
     return this.removeMember(groupId, userId, userId);
   }
 
-  async findById(id: string): Promise<ChatGroupDocument | null> {
-    return this.groupModel
+  async findById(
+    id: string,
+    actor: { _id: string; rolePermissions?: string[] },
+  ): Promise<(Omit<ChatGroupDocument, 'members'> & { members: Array<Record<string, unknown>> }) | null> {
+    const group = await this.groupModel
       .findById(id)
-      .populate('members', 'name email')
       .populate('projectRef', 'title')
       .populate('departmentRef', 'name')
-      .lean() as unknown as ChatGroupDocument | null;
+      .lean() as unknown as (Omit<ChatGroupDocument, 'members'> & { members: Types.ObjectId[] }) | null;
+    if (!group || group.isActive === false) return null;
+
+    const memberIds = (group.members ?? []).map(String);
+    const canReadAll = actor.rolePermissions?.includes(PERMISSIONS.PROJECTS_READ_ALL) ?? false;
+    if (group.type !== 'department' && !canReadAll && !memberIds.includes(actor._id)) {
+      throw new ForbiddenException('chat_group.not_member');
+    }
+
+    const departmentRef = group.departmentRef as unknown;
+    const departmentId = departmentRef && typeof departmentRef === 'object' && '_id' in departmentRef
+      ? (departmentRef as { _id: unknown })._id
+      : departmentRef;
+    const memberFilter = group.type === 'department' && departmentId
+      ? { department: departmentId, isActive: true }
+      : { _id: { $in: group.members ?? [] } };
+    const populatedMembers = await this.userModel
+      .find(memberFilter)
+      .select('name email department')
+      .populate('department', 'name')
+      .lean() as unknown as Array<Record<string, unknown>>;
+
+    const uniqueMembers = new Map<string, Record<string, unknown>>();
+    populatedMembers.forEach((member) => {
+      const memberId = member._id ? String(member._id) : '';
+      if (memberId && memberId !== 'undefined' && !uniqueMembers.has(memberId)) {
+        uniqueMembers.set(memberId, member);
+      }
+    });
+    return { ...group, members: [...uniqueMembers.values()] } as unknown as Omit<ChatGroupDocument, 'members'> & { members: Array<Record<string, unknown>> };
   }
 
   async findByChannel(channel: string): Promise<ChatGroupDocument | null> {

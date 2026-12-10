@@ -28,8 +28,11 @@ export class ProjectsController {
 
   @Get(':id/progress')
   @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
-  getProgress(@Param('id') id: string) {
-    return this.service.getProgress(id);
+  getProgress(
+    @Param('id') id: string,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+  ) {
+    return this.service.getProgress(id, actor);
   }
 
   @Post()

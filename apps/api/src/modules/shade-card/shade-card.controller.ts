@@ -7,6 +7,8 @@ import { RequirePermissions } from '../../common/decorators/permissions.decorato
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PERMISSIONS } from '@ti/shared';
 
+type ShadeActor = { _id: string; rolePermissions: string[] };
+
 @Controller()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class ShadeCardController {
@@ -23,11 +25,15 @@ export class ShadeCardController {
   }
 
   @Get('projects/:projectId/shade-card')
+<<<<<<< HEAD
   @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
   findByProject(
     @Param('projectId') projectId: string,
     @CurrentUser() actor: { _id: string; rolePermissions: string[] },
   ) {
+=======
+  findByProject(@Param('projectId') projectId: string, @CurrentUser() actor: ShadeActor) {
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     return this.service.findByProject(projectId, actor);
   }
 
@@ -36,7 +42,11 @@ export class ShadeCardController {
   create(
     @Param('projectId') projectId: string,
     @Body() dto: CreateShadeCardEntryDto,
+<<<<<<< HEAD
     @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+=======
+    @CurrentUser() actor: ShadeActor,
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   ) {
     return this.service.create(projectId, dto, actor);
   }
@@ -46,17 +56,25 @@ export class ShadeCardController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateShadeCardEntryDto,
+<<<<<<< HEAD
     @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+=======
+    @CurrentUser() actor: ShadeActor,
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   ) {
     return this.service.update(id, dto, actor);
   }
 
   @Delete('shade-card/:id')
+<<<<<<< HEAD
   @RequirePermissions(PERMISSIONS.PURCHASE_ITEMS_ADD)
   remove(
     @Param('id') id: string,
     @CurrentUser() actor: { _id: string; rolePermissions: string[] },
   ) {
+=======
+  remove(@Param('id') id: string, @CurrentUser() actor: ShadeActor) {
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     return this.service.remove(id, actor);
   }
 
@@ -65,6 +83,7 @@ export class ShadeCardController {
   reorder(
     @Param('projectId') projectId: string,
     @Body() body: { orderedIds: string[] },
+<<<<<<< HEAD
     @CurrentUser() actor: { _id: string; rolePermissions: string[] },
   ) {
     return this.service.reorder(projectId, body.orderedIds, actor);
@@ -94,6 +113,15 @@ export class ShadeCardController {
     @Param('projectId') projectId: string,
     @CurrentUser() actor: { _id: string; rolePermissions: string[] },
   ) {
+=======
+    @CurrentUser() actor: ShadeActor,
+  ) {
+    return this.service.reorder(projectId, body.orderedIds, actor);
+  }
+
+  @Post('projects/:projectId/shade-card/send-approval')
+  sendApproval(@Param('projectId') projectId: string, @CurrentUser() actor: ShadeActor) {
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     return this.service.sendApproval(projectId, actor);
   }
 }

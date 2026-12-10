@@ -8,8 +8,9 @@ import { colors, font, spacing } from '../../theme';
 
 interface Person {
   _id: string;
-  name: string;
-  email: string;
+  name?: string;
+  email?: string;
+  department?: string | { _id?: string; name?: string } | null;
 }
 
 interface Props {
@@ -34,6 +35,13 @@ interface Props {
 export function GroupInfoModal({ visible, onClose, groupId, groupName, groupType, members, currentUserId, onLeft, onChanged }: Props) {
   const { t } = useTranslation();
   const isCustom = groupType === 'custom';
+  const groupTypeLabel = groupType === 'department'
+    ? t('chat.sectionDepartments')
+    : groupType === 'project'
+      ? t('chat.sectionProjects')
+      : groupType === 'individual'
+        ? t('chat.sectionDirect')
+        : t('chat.sectionTeams');
   const [everyone, setEveryone] = useState<Person[]>([]);
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -94,23 +102,33 @@ export function GroupInfoModal({ visible, onClose, groupId, groupName, groupType
           contentContainerStyle={styles.list}
           ListHeaderComponent={
             <View style={styles.top}>
-              <Badge label={groupType} tone="primary" />
+              <Badge label={groupTypeLabel} tone="primary" />
               <Text style={styles.section}>{adding ? t('chat.addMember') : t('chat.membersTitle')}</Text>
             </View>
           }
-          renderItem={({ item }) => (
-            <Card style={styles.person} onPress={adding ? () => void add(item._id) : undefined} accessibilityLabel={item.name}>
-              <Avatar name={item.name} size={44} />
-              <View style={styles.flex}>
-                <Text style={font.bodyStrong}>
-                  {item.name}
-                  {item._id === currentUserId ? ` (${t('chat.you')})` : ''}
-                </Text>
-                <Text style={font.caption}>{item.email}</Text>
-              </View>
-              {busyId === item._id ? <Text style={font.caption}>…</Text> : null}
-            </Card>
-          )}
+          renderItem={({ item }) => {
+            const name = item.name?.trim();
+            const email = item.email?.trim();
+            const displayName = name || email || t('chat.unknownMember');
+            const avatarName = name || email?.split('@')[0];
+            const departmentName = typeof item.department === 'object' && item.department
+              ? item.department.name
+              : undefined;
+            return (
+              <Card style={styles.person} onPress={adding ? () => void add(item._id) : undefined} accessibilityLabel={displayName}>
+                <Avatar name={avatarName} icon={!avatarName ? 'person-outline' : undefined} size={44} />
+                <View style={styles.flex}>
+                  <Text style={font.bodyStrong}>
+                    {displayName}
+                    {item._id === currentUserId ? ` (${t('chat.you')})` : ''}
+                  </Text>
+                  {name && email ? <Text style={font.caption}>{email}</Text> : null}
+                  {departmentName ? <Text style={font.caption}>{departmentName}</Text> : null}
+                </View>
+                {busyId === item._id ? <Text style={font.caption}>…</Text> : null}
+              </Card>
+            );
+          }}
           ListFooterComponent={
             isCustom ? (
               <View style={styles.actions}>

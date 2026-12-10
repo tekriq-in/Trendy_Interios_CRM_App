@@ -3,9 +3,15 @@ import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import NetInfo from '@react-native-community/netinfo';
+<<<<<<< HEAD
 import { randomUUID } from 'expo-crypto';
 import { api, describeApiError } from '../../services/api';
 import { enqueue } from '../../store/slices/offline-queue.slice';
+=======
+import { api, describeApiError } from '../../services/api';
+import { enqueue } from '../../store/slices/offline-queue.slice';
+import { createRequestId } from '../../utils/request-id';
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 import { Button, Chip, Sheet, TextField } from '../ui';
 import { colors, font, radius, spacing } from '../../theme';
 
@@ -63,12 +69,21 @@ export function RaiseBlockerSheet({ visible, onClose, projectId, projects = NO_P
     setSubmitting(true);
     setError('');
     const data = {
+<<<<<<< HEAD
       projectId: targetId,
       title: title.trim(),
       description: description.trim() || undefined,
       type,
       clientRequestId: randomUUID(),
     };
+=======
+        projectId: targetId,
+        title: title.trim(),
+        description: description.trim() || undefined,
+        type,
+        clientRequestId: createRequestId(),
+      };
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     try {
       const connection = await NetInfo.fetch();
       if (connection.isConnected === false || connection.isInternetReachable === false) {

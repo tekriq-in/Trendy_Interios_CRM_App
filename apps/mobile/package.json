@@ -19,9 +19,15 @@
     "@reduxjs/toolkit": "^2.2.5",
     "@ti/shared": "workspace:*",
     "axios": "^1.6.8",
+<<<<<<< HEAD
     "expo": "~58.1.1",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
+=======
+    "expo": "~58.0.19",
+    "expo-constants": "~58.0.13",
+    "expo-crypto": "~58.0.7",
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     "expo-device": "~58.0.5",
     "expo-file-system": "~58.0.16",
     "expo-image-picker": "~58.0.10",

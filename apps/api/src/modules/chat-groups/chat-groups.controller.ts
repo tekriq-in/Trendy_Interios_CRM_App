@@ -34,8 +34,9 @@ export class ChatGroupsController {
   @Get(':id')
   async findOne(
     @Param('id') id: string,
+    @Request() req: { user: { _id: string; rolePermissions?: string[] } },
   ) {
-    const group = await this.service.findById(id);
+    const group = await this.service.findById(id, req.user);
     if (!group) throw new NotFoundException('chat_group.not_found');
     return group;
   }
@@ -45,7 +46,7 @@ export class ChatGroupsController {
     @Param('targetUserId') targetUserId: string,
     @Request() req: { user: { _id: string } },
   ) {
-    return this.service.findOrCreateDM(req.user._id, targetUserId);
+    return this.service.openDirectMessage(req.user._id, targetUserId);
   }
 
   @Post(':id/members')

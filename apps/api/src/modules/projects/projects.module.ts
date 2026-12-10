@@ -8,6 +8,7 @@ import { ActivityLogModule } from '../activity-log/activity-log.module';
 import { UsersModule } from '../users/users.module';
 import { ChatGroupsModule } from '../chat-groups/chat-groups.module';
 import { HandoversModule } from '../handovers/handovers.module';
+import { ProjectAccessModule } from '../../common/access/project-access.module';
 
 @Module({
   imports: [
@@ -18,7 +19,12 @@ import { HandoversModule } from '../handovers/handovers.module';
     ActivityLogModule,
     UsersModule,
     ChatGroupsModule,
+<<<<<<< HEAD
     forwardRef(() => HandoversModule),
+=======
+    HandoversModule,
+    ProjectAccessModule,
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   ],
   providers: [ProjectsService],
   controllers: [ProjectsController],

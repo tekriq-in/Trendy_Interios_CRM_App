@@ -21,8 +21,38 @@ import { colors, font, size, spacing } from '../../../src/theme';
 
 interface Member {
   _id: string;
-  name: string;
-  email: string;
+  name?: string;
+  email?: string;
+  department?: string | { _id?: string; name?: string } | null;
+}
+
+function normalizeMembers(value: unknown): Member[] {
+  if (!Array.isArray(value)) return [];
+  const members = new Map<string, Member>();
+  value.forEach((entry: unknown) => {
+    if (!entry || (typeof entry !== 'object' && typeof entry !== 'string')) return;
+    const record = typeof entry === 'object' ? entry as Record<string, unknown> : undefined;
+    const rawId = record?._id ?? entry;
+    const id = typeof rawId === 'string' ? rawId : rawId && typeof rawId === 'object' && 'toString' in rawId ? String(rawId) : '';
+    if (!id || id === '[object Object]') return;
+    const department = record?.department;
+    const member: Member = {
+      _id: id,
+      name: typeof record?.name === 'string' ? record.name.trim() : undefined,
+      email: typeof record?.email === 'string' ? record.email.trim() : undefined,
+      department: typeof department === 'string' || (department && typeof department === 'object')
+        ? department as Member['department']
+        : undefined,
+    };
+    const previous = members.get(id);
+    members.set(id, previous ? {
+      _id: id,
+      name: member.name || previous.name,
+      email: member.email || previous.email,
+      department: member.department || previous.department,
+    } : member);
+  });
+  return [...members.values()];
 }
 
 type Row =
@@ -108,7 +138,7 @@ export default function ChatThreadScreen() {
   const loadMembers = useCallback(() => {
     if (!groupId) return;
     fetchGroupById(groupId)
-      .then((g) => setMembers(g.members))
+      .then((g) => setMembers(normalizeMembers(g.members)))
       .catch(() => {});
   }, [groupId]);
 
@@ -216,7 +246,9 @@ export default function ChatThreadScreen() {
   }
 
   const mentionMatches = useMemo(
-    () => (mentionQuery === null ? [] : members.filter((m) => m._id !== userId && m.name.toLowerCase().startsWith(mentionQuery.toLowerCase())).slice(0, 4)),
+    () => (mentionQuery === null ? [] : members.filter(
+      (m): m is Member & { name: string } => m._id !== userId && typeof m.name === 'string' && m.name.toLowerCase().startsWith(mentionQuery.toLowerCase()),
+    ).slice(0, 4)),
     [mentionQuery, members, userId],
   );
 

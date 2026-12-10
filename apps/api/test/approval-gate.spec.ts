@@ -6,6 +6,7 @@ import { ApprovalsService } from '../src/modules/approvals/approvals.service';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 import { MessageGeneratorService } from '../src/modules/message-generator/message-generator.service';
 import { WHATSAPP_SERVICE } from '../src/modules/whatsapp/whatsapp.interface';
+import { ProjectAccessService } from '../src/common/access/project-access.service';
 import { PERMISSIONS } from '@ti/shared';
 
 const mockEventEmitter = { emit: jest.fn() };
@@ -43,6 +44,7 @@ describe('Approval Gate — no client message without approved approval', () => 
         { provide: WHATSAPP_SERVICE, useValue: mockWhatsApp },
         { provide: MessageGeneratorService, useValue: mockMessageGenerator },
         { provide: EventEmitter2, useValue: mockEventEmitter },
+        { provide: ProjectAccessService, useValue: { assertAccess: jest.fn().mockResolvedValue(undefined) } },
       ],
     }).compile();
 

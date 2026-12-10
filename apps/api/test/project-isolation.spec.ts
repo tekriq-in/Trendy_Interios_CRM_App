@@ -7,6 +7,7 @@ import { PERMISSIONS } from '@ti/shared';
 import { ProjectAccessService } from '../src/common/access/project-access.service';
 import { TasksService } from '../src/modules/tasks/tasks.service';
 import { HandoversService } from '../src/modules/handovers/handovers.service';
+import { ProjectsService } from '../src/modules/projects/projects.service';
 import { BlockersService } from '../src/modules/blockers/blockers.service';
 import { ChatGroupsService } from '../src/modules/chat-groups/chat-groups.service';
 import { MessagesGateway } from '../src/modules/messages/messages.gateway';
@@ -158,6 +159,7 @@ describe('HandoversService project isolation', () => {
         { provide: ActivityLogService, useValue: { record: jest.fn() } },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
         { provide: ProjectAccessService, useValue: access },
+        { provide: ProjectsService, useValue: { advanceStageFromHandover: jest.fn() } },
       ],
     }).compile();
     return mod.get(HandoversService);

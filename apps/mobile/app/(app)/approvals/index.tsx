@@ -31,6 +31,7 @@ const APPROVAL_KIND_KEYS: Record<string, string> = {
   drawing: 'approvals.kinds.drawing',
   customer_sign_off: 'approvals.kinds.customer_sign_off',
   shade_card: 'approvals.kinds.shade_card',
+  shade_card_customer: 'approvals.kinds.shade_card_customer',
 };
 
 function personName(person: ApprovalRow['requestedBy']): string | undefined {

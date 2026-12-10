@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ProjectsService } from '../src/modules/projects/projects.service';
 import { Project, ProjectDocument } from '../src/modules/projects/schemas/project.schema';
+import { Task } from '../src/modules/tasks/schemas/task.schema';
 import { User } from '../src/modules/users/schemas/user.schema';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 import { ChatGroupsService } from '../src/modules/chat-groups/chat-groups.service';
@@ -19,16 +20,21 @@ describe('Mobile handover workflow', () => {
   let project: ProjectDocument;
   let departmentQuery: {
     select: jest.Mock;
+    sort: jest.Mock;
     lean: jest.Mock;
   };
   let departmentModel: { find: jest.Mock; findById: jest.Mock };
   let projectModel: { findById: jest.Mock; db: { model: jest.Mock } };
+  let taskQuery: { select: jest.Mock; lean: jest.Mock };
+  let taskModel: { findOne: jest.Mock };
   let handovers: {
     assertProjectAccess: jest.Mock;
     findByClientRequestId: jest.Mock;
     raiseFromMobile: jest.Mock;
     approveFromMobile: jest.Mock;
     createDraft: jest.Mock;
+    recordDirectStageAdvance: jest.Mock;
+    createStageAdvanceRequest: jest.Mock;
   };
   let eventEmitter: { emit: jest.Mock };
 
@@ -44,6 +50,7 @@ describe('Mobile handover workflow', () => {
 
     departmentQuery = {
       select: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockReturnThis(),
       lean: jest.fn(),
     };
     departmentModel = {
@@ -64,12 +71,19 @@ describe('Mobile handover workflow', () => {
       findById: jest.fn().mockResolvedValue(project),
       db: { model: jest.fn().mockReturnValue(departmentModel) },
     };
+    taskQuery = {
+      select: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(null),
+    };
+    taskModel = { findOne: jest.fn().mockReturnValue(taskQuery) };
     handovers = {
       assertProjectAccess: jest.fn().mockResolvedValue(undefined),
       findByClientRequestId: jest.fn().mockResolvedValue(null),
       raiseFromMobile: jest.fn(),
       approveFromMobile: jest.fn(),
       createDraft: jest.fn().mockResolvedValue(undefined),
+      recordDirectStageAdvance: jest.fn().mockResolvedValue(undefined),
+      createStageAdvanceRequest: jest.fn().mockResolvedValue({ _id: new Types.ObjectId() }),
     };
     eventEmitter = { emit: jest.fn() };
 
@@ -77,6 +91,7 @@ describe('Mobile handover workflow', () => {
       providers: [
         ProjectsService,
         { provide: getModelToken(Project.name), useValue: projectModel },
+        { provide: getModelToken(Task.name), useValue: taskModel },
         { provide: getModelToken(User.name), useValue: {} },
         { provide: ActivityLogService, useValue: { record: jest.fn() } },
         { provide: EventEmitter2, useValue: eventEmitter },
@@ -167,5 +182,86 @@ describe('Mobile handover workflow', () => {
     expect(project.currentStage?.toString()).toBe(toStageId.toHexString());
     expect(project.save).toHaveBeenCalledTimes(1);
     expect(handovers.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('does not create a pending handover when an MD/GM advances a stage directly', async () => {
+    await service.advanceStage(
+      projectId,
+      toStageId.toHexString(),
+      new Types.ObjectId().toHexString(),
+      [PERMISSIONS.PROJECTS_ADVANCE_STAGE, PERMISSIONS.PROJECTS_READ_ALL],
+    );
+
+    expect(project.currentStage?.toString()).toBe(toStageId.toHexString());
+    expect(handovers.createDraft).not.toHaveBeenCalled();
+    expect(handovers.recordDirectStageAdvance).toHaveBeenCalledWith({
+      projectId,
+      fromDepartmentId: fromStageId.toHexString(),
+      toDepartmentId: toStageId.toHexString(),
+      actorId: expect.any(String),
+    });
+  });
+
+  it('creates a pending employee request without advancing when there are no current-stage tasks', async () => {
+    const employeeId = new Types.ObjectId().toHexString();
+    project.assignedTeam = [new Types.ObjectId(employeeId)];
+
+    await service.requestStageAdvance(
+      projectId,
+      toStageId.toHexString(),
+      {
+        _id: employeeId,
+        rolePermissions: [PERMISSIONS.PROJECTS_ADVANCE_STAGE, PERMISSIONS.HANDOVERS_RAISE],
+      },
+    );
+
+    expect(project.currentStage?.toString()).toBe(fromStageId.toHexString());
+    expect(project.save).not.toHaveBeenCalled();
+    expect(handovers.createStageAdvanceRequest).toHaveBeenCalledWith({
+      projectId,
+      fromDepartmentId: fromStageId.toHexString(),
+      toDepartmentId: toStageId.toHexString(),
+      actor: {
+        _id: employeeId,
+        rolePermissions: [PERMISSIONS.PROJECTS_ADVANCE_STAGE, PERMISSIONS.HANDOVERS_RAISE],
+      },
+    });
+    expect(handovers.recordDirectStageAdvance).not.toHaveBeenCalled();
+  });
+
+  it('blocks an employee stage request while one of their current-stage tasks is incomplete', async () => {
+    const employeeId = new Types.ObjectId().toHexString();
+    project.assignedTeam = [new Types.ObjectId(employeeId)];
+    taskQuery.lean.mockResolvedValue({ _id: new Types.ObjectId() });
+
+    await expect(
+      service.requestStageAdvance(
+        projectId,
+        toStageId.toHexString(),
+        {
+          _id: employeeId,
+          rolePermissions: [PERMISSIONS.PROJECTS_ADVANCE_STAGE, PERMISSIONS.HANDOVERS_RAISE],
+        },
+      ),
+    ).rejects.toThrow('project.tasks_incomplete');
+
+    expect(handovers.createStageAdvanceRequest).not.toHaveBeenCalled();
+    expect(project.currentStage?.toString()).toBe(fromStageId.toHexString());
+  });
+
+  it('advances the project when MD/GM confirms the employee stage request', async () => {
+    await service.advanceStageFromHandover(
+      projectId,
+      fromStageId.toHexString(),
+      toStageId.toHexString(),
+      {
+        _id: new Types.ObjectId().toHexString(),
+        rolePermissions: [PERMISSIONS.PROJECTS_ADVANCE_STAGE, PERMISSIONS.PROJECTS_READ_ALL],
+      },
+    );
+
+    expect(project.currentStage?.toString()).toBe(toStageId.toHexString());
+    expect(project.save).toHaveBeenCalledTimes(1);
+    expect(handovers.recordDirectStageAdvance).not.toHaveBeenCalled();
   });
 });

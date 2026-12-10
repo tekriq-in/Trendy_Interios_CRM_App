@@ -58,6 +58,16 @@ export class ProjectsController {
     return this.service.advanceStage(id, dto.nextStageId, actor._id, actor.rolePermissions);
   }
 
+  @Post(':id/request-stage-advance')
+  @RequirePermissions(PERMISSIONS.PROJECTS_ADVANCE_STAGE)
+  requestStageAdvance(
+    @Param('id') id: string,
+    @Body() dto: { nextStageId: string },
+    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+  ) {
+    return this.service.requestStageAdvance(id, dto.nextStageId, actor);
+  }
+
   @Post(':id/mobile-handovers')
   @RequirePermissions(PERMISSIONS.HANDOVERS_RAISE)
   raiseMobileHandover(

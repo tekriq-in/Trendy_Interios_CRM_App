@@ -1,10 +1,11 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { HandoversService } from './handovers.service';
 import { HandoversController } from './handovers.controller';
 import { Handover, HandoverSchema } from './schemas/handover.schema';
 import { ActivityLogModule } from '../activity-log/activity-log.module';
 import { ProjectAccessModule } from '../../common/access/project-access.module';
+import { ProjectsModule } from '../projects/projects.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { ProjectAccessModule } from '../../common/access/project-access.module';
     ]),
     ActivityLogModule,
     ProjectAccessModule,
+    forwardRef(() => ProjectsModule),
   ],
   providers: [HandoversService],
   controllers: [HandoversController],

@@ -136,21 +136,45 @@ export class WebhooksService {
     const projectIds = projects.map(p => p._id);
 
     const approval = projectIds.length
-      ? await this.approvalModel
+      ? (await this.approvalModel
+          .findOne({ project: { $in: projectIds }, kind: 'shade_card_customer', status: 'pending' })
+          .sort({ createdAt: -1 })
+          .lean())
+        ?? (await this.approvalModel
           .findOne({ project: { $in: projectIds }, status: { $in: ['pending', 'approved'] } })
           .sort({ createdAt: -1 })
-          .lean()
+          .lean())
       : null;
 
     const isConfirmation = CONFIRM_WORDS.some(w => bodyLower.includes(w));
     const isRejection    = !isConfirmation && REJECT_WORDS.some(w => bodyLower.includes(w));
 
     if (approval && isConfirmation) {
+      const customerSheet = approval.kind === 'shade_card_customer';
       await this.approvalModel.findByIdAndUpdate(approval._id, {
         customerConfirmed: true,
         customerConfirmedAt: new Date(),
         customerReplyText: body,
+        ...(customerSheet ? { status: 'approved', approvedAt: new Date() } : {}),
       });
+      if (customerSheet) {
+        await this.projectModel.updateOne(
+          { _id: approval.project, status: 'waiting_for_client_approval' },
+          { $set: { status: 'active' } },
+        );
+      }
+    }
+
+    if (approval && isRejection && approval.kind === 'shade_card_customer' && approval.status === 'pending') {
+      await this.approvalModel.findByIdAndUpdate(approval._id, {
+        status: 'rejected',
+        rejectionReason: body,
+        customerReplyText: body,
+      });
+      await this.projectModel.updateOne(
+        { _id: approval.project, status: 'waiting_for_client_approval' },
+        { $set: { status: 'active' } },
+      );
     }
 
     if (!isConfirmation) {

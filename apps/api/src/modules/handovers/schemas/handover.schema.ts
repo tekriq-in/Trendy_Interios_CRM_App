@@ -31,6 +31,12 @@ export class Handover {
   })
   status: string;
 
+  @Prop({ type: Boolean, default: false })
+  directStageAdvance: boolean;
+
+  @Prop({ type: Boolean, default: false })
+  stageAdvanceRequest: boolean;
+
   @Prop({ trim: true })
   rejectionReason: string;
 

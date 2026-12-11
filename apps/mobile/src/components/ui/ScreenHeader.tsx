@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { colors, font, size, spacing } from '../../theme';
 import { OfflineBanner } from '../OfflineBanner';
 
@@ -20,6 +21,8 @@ interface ScreenHeaderProps {
  * inset instead of a hard-coded number, so it is right on every phone.
  */
 export function ScreenHeader({ title, subtitle, back = false, right }: ScreenHeaderProps) {
+  const { i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const insets = useSafeAreaInsets();
   return (
     <View>
@@ -37,11 +40,11 @@ export function ScreenHeader({ title, subtitle, back = false, right }: ScreenHea
           </Pressable>
         ) : null}
         <View style={styles.titles}>
-          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+          <Text style={[styles.title, isTamil && styles.titleTamil]} numberOfLines={isTamil ? undefined : 1} accessibilityRole="header">
             {title}
           </Text>
           {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
+            <Text style={[styles.subtitle, isTamil && styles.subtitleTamil]} numberOfLines={isTamil ? undefined : 1}>
               {subtitle}
             </Text>
           ) : null}
@@ -88,7 +91,9 @@ const styles = StyleSheet.create({
   back: { width: size.minTap, height: size.minTap, justifyContent: 'center', marginLeft: -10 },
   titles: { flex: 1 },
   title: { ...font.title, fontSize: 24 },
+  titleTamil: { fontSize: 21, lineHeight: 28, flexShrink: 1 },
   subtitle: { ...font.caption, marginTop: 2 },
+  subtitleTamil: { fontSize: 12, lineHeight: 17, flexShrink: 1 },
   right: { marginLeft: spacing.md },
   iconBtn: {
     width: size.minTap,

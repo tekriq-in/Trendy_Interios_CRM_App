@@ -22,7 +22,8 @@ const SECTION_KEY: Record<ChatGroupType, string> = {
 };
 
 export default function ChatListScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.language.startsWith('ta');
   const userId = useSelector((s: RootState) => s.auth.userId) ?? '';
   const { unreadMap } = useSocket();
 
@@ -109,7 +110,7 @@ export default function ChatListScreen() {
                   onChangeText={setQuery}
                   placeholder={t('chat.searchPlaceholder')}
                   placeholderTextColor={colors.placeholder}
-                  style={styles.searchInput}
+                  style={[styles.searchInput, isTamil && styles.searchInputTamil]}
                   accessibilityLabel={t('common.search')}
                   autoCorrect={false}
                 />
@@ -161,5 +162,6 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
   },
   searchInput: { flex: 1, fontSize: 16, color: colors.text, minHeight: size.control },
+  searchInputTamil: { fontSize: 14, lineHeight: 20 },
   sectionTitle: { ...font.caption, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: 6 },
 });

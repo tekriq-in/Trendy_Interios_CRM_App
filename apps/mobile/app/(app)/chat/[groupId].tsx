@@ -72,6 +72,7 @@ function mergeLatest(prev: LocalMessage[], latest: LocalMessage[]): LocalMessage
 export default function ChatThreadScreen() {
   const { groupId, channel, name, type } = useLocalSearchParams<{ groupId: string; channel: string; name: string; type: string }>();
   const { t, i18n } = useTranslation();
+  const isTamil = i18n.language.startsWith('ta');
   const insets = useSafeAreaInsets();
   const userId = useSelector((s: RootState) => s.auth.userId) ?? '';
   const { joinChannel, leaveChannel, sendMessage, markRead, onMessage, connected } = useSocket();
@@ -351,7 +352,7 @@ export default function ChatThreadScreen() {
           onChangeText={onInputChange}
           placeholder={t('chat.typeMessage')}
           placeholderTextColor={colors.placeholder}
-          style={styles.input}
+          style={[styles.input, isTamil && styles.inputTamil]}
           accessibilityLabel={t('chat.typeMessage')}
           multiline
           maxLength={2000}
@@ -396,6 +397,7 @@ const styles = StyleSheet.create({
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   iconBtn: { width: size.minTap, height: size.minTap, alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1, minHeight: size.minTap, maxHeight: 120, backgroundColor: colors.surfaceMuted, borderRadius: 24, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, color: colors.text },
+  inputTamil: { fontSize: 14, lineHeight: 20 },
   send: { width: size.minTap, height: size.minTap, borderRadius: size.minTap / 2, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   sendOff: { backgroundColor: colors.neutralSoft },
 });

@@ -28,7 +28,8 @@ export const conversationName = (g: ChatGroup): string =>
 
 /** One conversation in the list: avatar, name, last message, time and unread count. */
 export function ConversationRow({ group, unread, onPress }: { group: ChatGroup; unread: number; onPress: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const name = conversationName(group);
   const preview = group.lastMessage
     ? `${group.lastMessage.senderName}: ${group.lastMessage.body}`
@@ -45,10 +46,10 @@ export function ConversationRow({ group, unread, onPress }: { group: ChatGroup; 
     >
       <Avatar name={name} icon={TYPE_ICON[group.type]} color={TYPE_COLOR[group.type]} />
       <View style={styles.mid}>
-        <Text style={[styles.name, unread > 0 && styles.unreadText]} numberOfLines={1}>
+        <Text style={[styles.name, isTamil && styles.tamilName, unread > 0 && styles.unreadText]} numberOfLines={isTamil ? undefined : 1}>
           {name}
         </Text>
-        <Text style={[styles.preview, unread > 0 && styles.unreadPreview]} numberOfLines={1}>
+        <Text style={[styles.preview, isTamil && styles.tamilPreview, unread > 0 && styles.unreadPreview]} numberOfLines={isTamil ? undefined : 1}>
           {preview}
         </Text>
       </View>
@@ -79,8 +80,10 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceMuted },
   mid: { flex: 1, minHeight: size.minTap, justifyContent: 'center' },
   name: { ...font.bodyStrong },
+  tamilName: { fontSize: 14, lineHeight: 20, flexShrink: 1 },
   unreadText: { fontWeight: '800' },
   preview: { ...font.caption, fontSize: 14, marginTop: 2 },
+  tamilPreview: { fontSize: 12, lineHeight: 18, flexShrink: 1 },
   unreadPreview: { color: colors.text, fontWeight: '600' },
   right: { alignItems: 'flex-end', gap: 6 },
   time: { ...font.caption },

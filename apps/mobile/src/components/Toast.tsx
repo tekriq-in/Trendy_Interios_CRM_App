@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing } from '../theme';
 
@@ -26,6 +27,8 @@ const KIND: Record<ToastKind, { bg: string; fg: string; icon: 'checkmark-circle'
  * little longer so they can be read.
  */
 export function Toast({ message, kind = 'info', visible, onHide, duration }: ToastProps) {
+  const { i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const insets = useSafeAreaInsets();
   const translateY = useRef(new Animated.Value(-140)).current;
   const hold = duration ?? (kind === 'error' ? 5000 : 3000);
@@ -49,7 +52,7 @@ export function Toast({ message, kind = 'info', visible, onHide, duration }: Toa
       style={[styles.container, { top: insets.top + spacing.sm, backgroundColor: k.bg, borderColor: k.fg, transform: [{ translateY }] }]}
     >
       <Ionicons name={k.icon} size={22} color={k.fg} />
-      <Text style={[styles.text, { color: k.fg }]} numberOfLines={3}>
+      <Text style={[styles.text, isTamil && styles.tamilText, { color: k.fg }]} numberOfLines={isTamil ? undefined : 3}>
         {message}
       </Text>
     </Animated.View>
@@ -95,4 +98,5 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   text: { flex: 1, fontSize: 15, fontWeight: '700', lineHeight: 21 },
+  tamilText: { fontSize: 13, lineHeight: 19, flexShrink: 1 },
 });

@@ -18,7 +18,8 @@ interface Person {
  * the list of people has room, with large rows and a visible tick for selection.
  */
 export function NewChatModal({ visible, onClose, currentUserId }: { visible: boolean; onClose: () => void; currentUserId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.language.startsWith('ta');
   const [mode, setMode] = useState<'dm' | 'group'>('dm');
   const [people, setPeople] = useState<Person[]>([]);
   const [search, setSearch] = useState('');
@@ -110,7 +111,7 @@ export function NewChatModal({ visible, onClose, currentUserId }: { visible: boo
             onChangeText={setSearch}
             placeholder={t('chat.searchPeople')}
             placeholderTextColor={colors.placeholder}
-            style={styles.searchInput}
+            style={[styles.searchInput, isTamil && styles.searchInputTamil]}
             accessibilityLabel={t('chat.searchPeople')}
             autoCorrect={false}
           />
@@ -184,6 +185,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   searchInput: { flex: 1, fontSize: 16, color: colors.text, minHeight: size.control },
+  searchInputTamil: { fontSize: 14, lineHeight: 20 },
   error: { color: colors.danger, fontWeight: '600', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   person: {
     flexDirection: 'row',

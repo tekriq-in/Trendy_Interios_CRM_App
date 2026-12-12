@@ -124,6 +124,17 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     client.leave(channel);
   }
 
+  @SubscribeMessage('join_project')
+  handleJoinProject(@ConnectedSocket() client: Socket, @MessageBody() projectId: string) {
+    client.join(`project:${projectId}`);
+    return { event: 'joined_project', data: projectId };
+  }
+
+  @SubscribeMessage('leave_project')
+  handleLeaveProject(@ConnectedSocket() client: Socket, @MessageBody() projectId: string) {
+    client.leave(`project:${projectId}`);
+  }
+
   @SubscribeMessage('message')
   async handleMessage(
     @ConnectedSocket() client: Socket,
@@ -214,6 +225,11 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
   @OnEvent('project.progress_updated')
   handleProgressUpdate(payload: { projectId: string; progressPct: number }) {
     this.server.to(`project:${payload.projectId}`).emit('project_progress', payload);
+  }
+
+  @OnEvent('project.stage_changed')
+  handleStageChanged(payload: { projectId: string; nextStageId: string; progressPct: number }) {
+    this.server.to(`project:${payload.projectId}`).emit('project_stage_changed', payload);
   }
 
   @OnEvent('chat_group.member_added')

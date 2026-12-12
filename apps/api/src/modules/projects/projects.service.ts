@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Project, ProjectDocument } from './schemas/project.schema';
 import { User } from '../users/schemas/user.schema';
+import { Role } from '../roles/schemas/role.schema';
 import { ActivityLogService } from '../activity-log/activity-log.service';
 import { ChatGroupsService } from '../chat-groups/chat-groups.service';
 import { HandoversService } from '../handovers/handovers.service';
@@ -19,6 +20,8 @@ export class ProjectsService {
     @InjectModel(Project.name) private projectModel: Model<ProjectDocument>,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     @InjectModel(User.name) private userModel: Model<any>,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    @InjectModel(Role.name) private roleModel: Model<any>,
     private activityLog: ActivityLogService,
     private eventEmitter: EventEmitter2,
     private chatGroups: ChatGroupsService,
@@ -106,6 +109,13 @@ export class ProjectsService {
       firstStageId = first ? String(first._id) : undefined;
     }
 
+    // Auto-include the department head of the first stage in the team
+    const teamIds = new Set((dto.assignedTeamIds ?? []).map((id) => id));
+    if (firstStageId) {
+      const headIds = await this.findDeptHeadIds(firstStageId);
+      headIds.forEach((hid) => teamIds.add(hid));
+    }
+
     const project = await this.projectModel.create({
       client: new Types.ObjectId(dto.clientId),
       title: dto.title,
@@ -114,7 +124,7 @@ export class ProjectsService {
         ? [{ stage: new Types.ObjectId(firstStageId), enteredAt: new Date() }]
         : [],
       targetDate: dto.targetDate,
-      assignedTeam: (dto.assignedTeamIds ?? []).map((id) => new Types.ObjectId(id)),
+      assignedTeam: [...teamIds].map((id) => new Types.ObjectId(id)),
       requiresDrawing: dto.requiresDrawing ?? true,
       progressPct: 0,
       createdBy: new Types.ObjectId(actorId),
@@ -200,8 +210,6 @@ export class ProjectsService {
     if (!userPermissions.includes(PERMISSIONS.PROJECTS_ADVANCE_STAGE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
-    // Any user holding projects:advance_stage (including Employees) could move
-    // ANY project, assigned to them or not. Scope it like every other project action.
     await this.access.assertAccess(projectId, { _id: actorId, rolePermissions: userPermissions });
 
     const project = await this.projectModel.findById(projectId);
@@ -216,11 +224,29 @@ export class ProjectsService {
     if (!nextDept) throw new NotFoundException('department.not_found');
     if (nextDept.isActive === false) throw new BadRequestException('department.deactivated');
 
+    // Dept heads (APPROVALS_DECIDE) and above advance directly;
+    // employees create a pending request for the dept head to approve.
+    if (!userPermissions.includes(PERMISSIONS.APPROVALS_DECIDE)) {
+      this.eventEmitter.emit('stage_advance.requested', {
+        projectId,
+        nextStageId,
+        requestedBy: actorId,
+      });
+      return { pending: true, message: 'stage_advance.pending_dept_head_approval' };
+    }
+
+    return this.doAdvanceStage(projectId, nextStageId, actorId);
+  }
+
+  // Called directly (by dept head / MD / GM) or via stage_advance.approved event
+  async doAdvanceStage(projectId: string, nextStageId: string, actorId: string) {
+    const project = await this.projectModel.findById(projectId);
+    if (!project) throw new NotFoundException('project.not_found');
+
     const now = new Date();
     const currentIdx = project.stageHistory.findIndex(
       (s) => s.stage.toString() === project.currentStage?.toString() && !s.completedAt,
     );
-
     if (currentIdx !== -1) {
       project.stageHistory[currentIdx].completedAt = now;
     }
@@ -232,9 +258,17 @@ export class ProjectsService {
     const progressPct = await this.computeProgress(project);
     project.progressPct = progressPct;
 
+    // Auto-add dept head of next stage to the project team
+    const nextHeadIds = await this.findDeptHeadIds(nextStageId);
+    const existingTeam = new Set(project.assignedTeam.map((id) => id.toString()));
+    for (const headId of nextHeadIds) {
+      if (!existingTeam.has(headId)) {
+        project.assignedTeam.push(new Types.ObjectId(headId));
+      }
+    }
+
     await project.save();
 
-    // Auto-create a draft handover so it appears in the Handovers tab
     if (fromStageId) {
       await this.handoversService.createDraft({
         projectId,
@@ -253,8 +287,25 @@ export class ProjectsService {
     });
 
     this.eventEmitter.emit('project.progress_updated', { projectId, progressPct });
+    this.eventEmitter.emit('project.stage_changed', { projectId, nextStageId, progressPct });
 
     return { success: true, progressPct };
+  }
+
+  @OnEvent('stage_advance.approved')
+  async onStageAdvanceApproved(payload: { projectId: string; nextStageId: string; approvedBy: string }) {
+    await this.doAdvanceStage(payload.projectId, payload.nextStageId, payload.approvedBy).catch(() => {});
+  }
+
+  /** Find user IDs of all Department Heads assigned to the given department. */
+  private async findDeptHeadIds(departmentId: string): Promise<string[]> {
+    const deptHeadRole = await this.roleModel.findOne({ name: 'Department Head' }).select('_id').lean() as { _id: Types.ObjectId } | null;
+    if (!deptHeadRole) return [];
+    const heads = await this.userModel
+      .find({ role: deptHeadRole._id, department: new Types.ObjectId(departmentId), isActive: { $ne: false } })
+      .select('_id')
+      .lean() as Array<{ _id: Types.ObjectId }>;
+    return heads.map((h) => h._id.toString());
   }
 
   async getProgress(projectId: string, actor: { _id: string; rolePermissions: string[] }) {

@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Inject } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Approval, ApprovalDocument } from './schemas/approval.schema';
 import { ActivityLogService } from '../activity-log/activity-log.service';
 import { PERMISSIONS } from '@ti/shared';
@@ -234,7 +234,51 @@ export class ApprovalsService {
       );
     }
 
+    // For stage_advance approvals: trigger the actual stage change
+    if (approval.kind === 'stage_advance' && approval.metadata?.['nextStageId']) {
+      this.eventEmitter.emit('stage_advance.approved', {
+        projectId: String(approval.project),
+        nextStageId: String(approval.metadata['nextStageId']),
+        approvedBy: actor._id,
+      });
+    }
+
     return approval;
+  }
+
+  @OnEvent('stage_advance.requested')
+  async onStageAdvanceRequested(payload: { projectId: string; nextStageId: string; requestedBy: string }) {
+    const existing = await this.approvalModel.findOne({
+      project: new Types.ObjectId(payload.projectId),
+      kind: 'stage_advance',
+      status: 'pending',
+      'metadata.nextStageId': payload.nextStageId,
+    });
+    if (existing) return; // avoid duplicates
+
+    const approval = await this.approvalModel.create({
+      project: new Types.ObjectId(payload.projectId),
+      kind: 'stage_advance',
+      requestedBy: new Types.ObjectId(payload.requestedBy),
+      createdBy: new Types.ObjectId(payload.requestedBy),
+      metadata: { nextStageId: payload.nextStageId },
+      rawNotes: 'Employee requested stage advance — awaiting dept head approval.',
+    });
+
+    await this.activityLog.record({
+      actor: payload.requestedBy,
+      action: 'approval.requested',
+      entity: 'approvals',
+      entityId: String(approval._id),
+      metadata: { kind: 'stage_advance', nextStageId: payload.nextStageId },
+    });
+
+    this.eventEmitter.emit('approval.requested', {
+      approvalId: String(approval._id),
+      projectId: payload.projectId,
+      kind: 'stage_advance',
+      requestedBy: payload.requestedBy,
+    });
   }
 
   async reject(id: string, reason: string, actor: { _id: string; rolePermissions: string[] }) {

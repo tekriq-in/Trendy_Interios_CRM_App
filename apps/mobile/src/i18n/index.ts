@@ -132,6 +132,10 @@ const en = {
       photoQueued: 'No signal. Photo saved and will upload later.',
       pendingPhotos: 'Photos waiting to upload',
       due: 'Due {{date}}',
+      advanceTo: 'Advance to',
+      requestAdvance: 'Request Stage Advance',
+      advancePending: 'Request sent — awaiting dept head approval.',
+      stageAdvanced: 'Stage advanced successfully.',
     },
     task: {
       start: 'Start',
@@ -351,11 +355,8 @@ const en = {
       loading: 'Loading approvals…',
       loadFailed: 'Could not load approvals',
       noPending: 'No pending approvals',
-<<<<<<< HEAD
       myRequests: 'My approval requests',
       noMyRequests: 'You have not submitted any approval requests yet.',
-=======
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       pending: 'Pending ({{count}})',
       requestedBy: 'Requested by {{name}}',
       document: 'Document: {{fileName}}',
@@ -381,12 +382,9 @@ const en = {
         client_update: 'Client update',
         drawing: 'Drawing',
         customer_sign_off: 'Customer sign-off',
-<<<<<<< HEAD
         shade_card: 'Material selection (MD)',
         shade_card_customer: 'Customer material approval',
-=======
-        shade_card: 'Shade card',
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
+        stage_advance: 'Stage advance',
         other: 'Other approval',
       },
     },
@@ -543,6 +541,10 @@ const ta = {
       photoQueued: 'இணைப்பு இல்லை. புகைப்படம் சேமிக்கப்பட்டு பின்னர் பதிவேற்றப்படும்.',
       pendingPhotos: 'பதிவேற்றத்திற்காக காத்திருக்கும் புகைப்படங்கள்',
       due: 'கெடு {{date}}',
+      advanceTo: 'அடுத்த நிலைக்கு',
+      requestAdvance: 'நிலை முன்னேற்றம் கோரு',
+      advancePending: 'கோரிக்கை அனுப்பப்பட்டது — துறை தலைவரின் ஒப்புதலுக்காக காத்திருக்கிறது.',
+      stageAdvanced: 'நிலை வெற்றிகரமாக முன்னேறியது.',
     },
     task: {
       start: 'தொடங்கு',
@@ -762,11 +764,8 @@ const ta = {
       loading: 'ஒப்புதல்கள் ஏற்றப்படுகின்றன…',
       loadFailed: 'ஒப்புதல்களை ஏற்ற முடியவில்லை',
       noPending: 'நிலுவையில் ஒப்புதல்கள் இல்லை',
-<<<<<<< HEAD
       myRequests: 'எனது ஒப்புதல் கோரிக்கைகள்',
       noMyRequests: 'நீங்கள் இன்னும் ஒப்புதல் கோரிக்கைகள் எதையும் சமர்ப்பிக்கவில்லை.',
-=======
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       pending: 'நிலுவையில் ({{count}})',
       requestedBy: '{{name}} கோரியது',
       document: 'ஆவணம்: {{fileName}}',
@@ -792,12 +791,9 @@ const ta = {
         client_update: 'வாடிக்கையாளர் புதுப்பிப்பு',
         drawing: 'வரைபடம்',
         customer_sign_off: 'வாடிக்கையாளர் ஒப்புதல்',
-<<<<<<< HEAD
         shade_card: 'பொருள் தேர்வு (MD)',
         shade_card_customer: 'வாடிக்கையாளர் பொருள் ஒப்புதல்',
-=======
-        shade_card: 'நிற அட்டை',
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
+        stage_advance: 'நிலை முன்னேற்றம்',
         other: 'பிற ஒப்புதல்',
       },
     },

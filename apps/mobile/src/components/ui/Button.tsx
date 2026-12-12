@@ -69,18 +69,9 @@ export function Button({
         pressed && !inactive && styles.pressed,
       ]}
     >
-<<<<<<< HEAD
       {compact ? (
         <View style={[styles.compactVisual, { backgroundColor: v.bg, borderColor: v.border }]}>
           {content}
-=======
-      {loading ? (
-        <ActivityIndicator color={v.fg} />
-      ) : (
-        <View style={styles.row}>
-          {icon ? <Ionicons name={icon} size={size.icon} color={v.fg} /> : null}
-          <Text numberOfLines={labelNumberOfLines} style={[styles.label, { color: v.fg }]}>{label}</Text>
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
         </View>
       ) : content}
     </Pressable>

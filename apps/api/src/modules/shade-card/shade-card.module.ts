@@ -9,7 +9,6 @@ import { DriveModule } from '../drive/drive.module';
 import { WhatsAppModule } from '../whatsapp/whatsapp.module';
 import { Project, ProjectSchema } from '../projects/schemas/project.schema';
 import { Approval, ApprovalSchema } from '../approvals/schemas/approval.schema';
-import { ProjectAccessModule } from '../../common/access/project-access.module';
 import { ActivityLogModule } from '../activity-log/activity-log.module';
 
 @Module({
@@ -22,10 +21,7 @@ import { ActivityLogModule } from '../activity-log/activity-log.module';
     DriveModule,
     WhatsAppModule,
     ProjectAccessModule,
-<<<<<<< HEAD
     ActivityLogModule,
-=======
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   ],
   controllers: [ShadeCardController],
   providers: [ShadeCardService, ShadeCardPdfService],

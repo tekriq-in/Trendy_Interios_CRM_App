@@ -51,7 +51,7 @@ describe('ShadeCardService.reorder', () => {
     };
     const access = { assertAccess: jest.fn().mockResolvedValue(undefined) };
     const service = new ShadeCardService(
-      model as never, {} as never, {} as never, {} as never, {} as never, {} as never, access as never,
+      model as never, {} as never, {} as never, {} as never, {} as never, {} as never, access as never, {} as never, {} as never,
     );
     return { service, model };
   }

@@ -23,7 +23,7 @@ describe('ProjectsService', () => {
   function make(access: ReturnType<typeof denyingAccess>) {
     const projectModel = { findById: jest.fn() };
     const service = new ProjectsService(
-      projectModel as never, {} as never, {} as never, {} as never, {} as never, {} as never, access as never,
+      projectModel as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, access as never,
     );
     return { service, projectModel };
   }
@@ -215,8 +215,9 @@ describe('ProjectsService.create default stage', () => {
       }),
     };
     const chat = { autoCreateForProject: jest.fn().mockResolvedValue(undefined) };
+    const mockRoleModel = { findOne: jest.fn().mockReturnValue({ select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(null) }) }) };
     const service = new ProjectsService(
-      projectModel as never, {} as never, { record: jest.fn() } as never, { emit: jest.fn() } as never,
+      projectModel as never, {} as never, mockRoleModel as never, { record: jest.fn() } as never, { emit: jest.fn() } as never,
       chat as never, {} as never, { assertAccess: jest.fn() } as never,
     );
     return { service, created, deptModel };

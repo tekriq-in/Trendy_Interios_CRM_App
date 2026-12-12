@@ -125,6 +125,10 @@ const en = {
       photoQueued: 'No signal. Photo saved and will upload later.',
       pendingPhotos: 'Photos waiting to upload',
       due: 'Due {{date}}',
+      advanceTo: 'Advance to',
+      requestAdvance: 'Request Stage Advance',
+      advancePending: 'Request sent — awaiting dept head approval.',
+      stageAdvanced: 'Stage advanced successfully.',
     },
     task: {
       start: 'Start',
@@ -501,6 +505,10 @@ const ta = {
       photoQueued: 'இணைப்பு இல்லை. புகைப்படம் சேமிக்கப்பட்டு பின்னர் பதிவேற்றப்படும்.',
       pendingPhotos: 'பதிவேற்றத்திற்காக காத்திருக்கும் புகைப்படங்கள்',
       due: 'கெடு {{date}}',
+      advanceTo: 'அடுத்த நிலைக்கு',
+      requestAdvance: 'நிலை முன்னேற்றம் கோரு',
+      advancePending: 'கோரிக்கை அனுப்பப்பட்டது — துறை தலைவரின் ஒப்புதலுக்காக காத்திருக்கிறது.',
+      stageAdvanced: 'நிலை வெற்றிகரமாக முன்னேறியது.',
     },
     task: {
       start: 'தொடங்கு',

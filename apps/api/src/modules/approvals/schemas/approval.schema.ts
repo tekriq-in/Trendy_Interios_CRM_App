@@ -11,7 +11,7 @@ export class Approval {
 
   @Prop({
     type: String,
-    enum: ['quotation', 'order_confirmation', 'client_update', 'drawing', 'customer_sign_off', 'shade_card'],
+    enum: ['quotation', 'order_confirmation', 'client_update', 'drawing', 'customer_sign_off', 'shade_card', 'stage_advance'],
     required: true,
   })
   kind: string;
@@ -56,6 +56,10 @@ export class Approval {
 
   @Prop({ type: String, enum: ['sent', 'delivered', 'read', 'failed'] })
   whatsappDeliveryStatus: string;
+
+  // Generic metadata (e.g. nextStageId for stage_advance kind)
+  @Prop({ type: Object })
+  metadata: Record<string, unknown>;
 
   // Phase B — customer confirmation
   @Prop({ default: false })

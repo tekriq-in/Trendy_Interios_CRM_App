@@ -55,6 +55,7 @@ describe('Permission Scoping — Employee project isolation', () => {
         ProjectsService,
         { provide: getModelToken('Project'), useValue: mockProjectModel },
         { provide: getModelToken('User'), useValue: mockUserModel },
+        { provide: getModelToken('Role'), useValue: { findOne: jest.fn() } },
         { provide: ActivityLogService, useValue: mockActivityLog },
         { provide: EventEmitter2, useValue: mockEventEmitter },
         { provide: ChatGroupsService, useValue: mockChatGroups },

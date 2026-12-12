@@ -11,6 +11,9 @@ interface SocketContextValue {
   connected: boolean;
   joinChannel: (channel: string) => void;
   leaveChannel: (channel: string) => void;
+  joinProject: (projectId: string) => void;
+  leaveProject: (projectId: string) => void;
+  onProjectStageChanged: (handler: (payload: { projectId: string; nextStageId: string; progressPct: number }) => void) => () => void;
   /**
    * Sends a message and resolves with the saved message once the server confirms
    * it (the gateway returns it as the acknowledgement). Rejects when offline or
@@ -32,6 +35,9 @@ const SocketContext = createContext<SocketContextValue>({
   connected: false,
   joinChannel: () => {},
   leaveChannel: () => {},
+  joinProject: () => {},
+  leaveProject: () => {},
+  onProjectStageChanged: () => () => {},
   sendMessage: () => Promise.reject(new Error('socket unavailable')),
   markRead: () => {},
   unreadMap: {},
@@ -45,8 +51,8 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   const [connected, setConnected] = useState(false);
   const [unreadMap, setUnreadMap] = useState<Record<string, number>>({});
   const activeChannelRef = useRef<string | null>(null);
-  // Persistent set of external message handlers — re-attached after every reconnect
   const messageHandlersRef = useRef<Set<(msg: ChatMessage) => void>>(new Set());
+  const stageHandlersRef = useRef<Set<(payload: { projectId: string; nextStageId: string; progressPct: number }) => void>>(new Set());
 
   useEffect(() => {
     if (!token) {
@@ -64,15 +70,15 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     });
 
     function attachHandlers() {
-      // Unread counter (always active)
       socket.on('message', (msg: ChatMessage) => {
         const channel = msg.channel;
         if (channel && channel !== activeChannelRef.current) {
           setUnreadMap((prev) => ({ ...prev, [channel]: (prev[channel] ?? 0) + 1 }));
         }
       });
-      // Re-attach all external handlers registered via onMessage()
       messageHandlersRef.current.forEach((h) => socket.on('message', h));
+      // Re-attach project stage change handlers
+      stageHandlersRef.current.forEach((h) => socket.on('project_stage_changed', h));
     }
 
     socket.on('connect', () => {
@@ -82,8 +88,8 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     });
     socket.on('disconnect', () => {
       setConnected(false);
-      // Remove all listeners — they'll be re-added on the next connect event
       socket.removeAllListeners('message');
+      socket.removeAllListeners('project_stage_changed');
     });
 
     socketRef.current = socket;
@@ -133,13 +139,31 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
 
   const onMessage = useCallback((handler: (msg: ChatMessage) => void) => {
     messageHandlersRef.current.add(handler);
-    // If socket is already connected, attach immediately
     if (socketRef.current?.connected) {
       socketRef.current.on('message', handler);
     }
     return () => {
       messageHandlersRef.current.delete(handler);
       socketRef.current?.off('message', handler);
+    };
+  }, []);
+
+  const joinProject = useCallback((projectId: string) => {
+    socketRef.current?.emit('join_project', projectId);
+  }, []);
+
+  const leaveProject = useCallback((projectId: string) => {
+    socketRef.current?.emit('leave_project', projectId);
+  }, []);
+
+  const onProjectStageChanged = useCallback((handler: (payload: { projectId: string; nextStageId: string; progressPct: number }) => void) => {
+    stageHandlersRef.current.add(handler);
+    if (socketRef.current?.connected) {
+      socketRef.current.on('project_stage_changed', handler);
+    }
+    return () => {
+      stageHandlersRef.current.delete(handler);
+      socketRef.current?.off('project_stage_changed', handler);
     };
   }, []);
 
@@ -150,11 +174,14 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
         connected,
         joinChannel,
         leaveChannel,
+        joinProject,
+        leaveProject,
         sendMessage,
         markRead,
         unreadMap,
         clearUnread,
         onMessage,
+        onProjectStageChanged,
       }}
     >
       {children}

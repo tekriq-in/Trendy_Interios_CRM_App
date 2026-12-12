@@ -41,6 +41,8 @@ export class NotificationEventsService {
         quotation: 'Quotation',
         order_confirmation: 'Order Confirmation',
         drawing: 'Drawing',
+        shade_card: 'Shade Card',
+        stage_advance: 'Stage Advance',
       };
 
       await this.notifications.sendToMany(

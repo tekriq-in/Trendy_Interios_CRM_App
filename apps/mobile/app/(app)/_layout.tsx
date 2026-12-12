@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react';
+<<<<<<< HEAD
+import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
+=======
 import { Platform, View, type ColorValue } from 'react-native';
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 import { Tabs, Redirect } from 'expo-router';
 import Constants from 'expo-constants';
 import { useSelector } from 'react-redux';
@@ -39,6 +43,23 @@ function AppTabs() {
   const totalUnread = Object.values(unreadMap).reduce((sum, n) => sum + n, 0);
 
   return (
+<<<<<<< HEAD
+    <View style={styles.root}>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.textSubtle,
+          tabBarStyle: {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            height: 62 + insets.bottom,
+            paddingTop: 6,
+            paddingBottom: Math.max(insets.bottom, 8),
+          },
+          tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
+          tabBarItemStyle: { minHeight: 48 },
+=======
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -79,18 +100,52 @@ function AppTabs() {
           title: t('nav.chat'),
           tabBarBadge: totalUnread > 0 ? totalUnread : undefined,
           tabBarIcon: tabIcon('chatbubbles', 'chatbubbles-outline'),
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
         }}
-      />
-      <Tabs.Screen
-        name="profile/index"
-        options={{ title: t('nav.profile'), tabBarIcon: tabIcon('person-circle', 'person-circle-outline') }}
-      />
-      {/* Reached from Home and from a project, not from the tab bar. */}
-      <Tabs.Screen name="blockers/index" options={{ href: null }} />
-      <Tabs.Screen name="handovers/index" options={{ href: null }} />
-    </Tabs>
+      >
+        <Tabs.Screen
+          name="home/index"
+          options={{ title: t('nav.home'), tabBarIcon: tabIcon('home', 'home-outline') }}
+        />
+        <Tabs.Screen
+          name="projects"
+          options={{ title: t('nav.projects'), tabBarIcon: tabIcon('albums', 'albums-outline') }}
+        />
+        <Tabs.Screen
+          name="tasks/index"
+          options={{ title: t('nav.tasks'), tabBarIcon: tabIcon('checkbox', 'checkbox-outline') }}
+        />
+        <Tabs.Screen
+          name="approvals"
+          options={{
+            title: t('approvals.title'),
+            href: can(PERMISSIONS.APPROVALS_DECIDE) || can(PERMISSIONS.APPROVALS_REQUEST) ? undefined : null,
+            tabBarIcon: tabIcon('clipboard', 'clipboard-outline'),
+          }}
+        />
+        <Tabs.Screen
+          name="chat"
+          options={{
+            title: t('nav.chat'),
+            tabBarBadge: totalUnread > 0 ? totalUnread : undefined,
+            tabBarIcon: tabIcon('chatbubbles', 'chatbubbles-outline'),
+          }}
+        />
+        <Tabs.Screen
+          name="profile/index"
+          options={{ title: t('nav.profile'), tabBarIcon: tabIcon('person-circle', 'person-circle-outline') }}
+        />
+        {/* Opened through Home or a project—not as separate bottom tabs. */}
+        <Tabs.Screen name="blockers" options={{ href: null }} />
+        <Tabs.Screen name="handovers" options={{ href: null }} />
+      </Tabs>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});
 
 export default function AppLayout() {
   const token = useSelector((s: RootState) => s.auth.accessToken);
@@ -98,8 +153,11 @@ export default function AppLayout() {
   useLoadPermissions();
 
   useEffect(() => {
+<<<<<<< HEAD
+=======
     // Push registration is opt-in because Expo Go does not include the
     // notifications native module. Set this flag only for a native build.
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     if (
       !token ||
       Platform.OS === 'web' ||

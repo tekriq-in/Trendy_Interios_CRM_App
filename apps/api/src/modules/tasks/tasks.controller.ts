@@ -42,7 +42,7 @@ export class TasksController {
   @RequirePermissions(PERMISSIONS.TASKS_EDIT)
   update(
     @Param('id') id: string,
-    @Body() dto: { status?: string; assignedToId?: string; dueDate?: Date; photoId?: string },
+    @Body() dto: { title?: string; status?: string; assignedToId?: string; dueDate?: Date; photoId?: string },
     @CurrentUser() actor: { _id: string; rolePermissions: string[] },
   ) {
     return this.service.update(id, dto, actor);

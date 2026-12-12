@@ -30,7 +30,10 @@ export type ApprovalKind =
   | 'quotation'
   | 'order_confirmation'
   | 'client_update'
-  | 'drawing';
+  | 'drawing'
+  | 'customer_sign_off'
+  | 'shade_card'
+  | 'shade_card_customer';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 export type DocumentType =

@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Model, Types } from 'mongoose';
 import { ShadeCardEntry, ShadeCardEntryDocument } from './schemas/shade-card.schema';
 import { CreateShadeCardEntryDto, UpdateShadeCardEntryDto } from './dto/shade-card.dto';
@@ -9,6 +10,20 @@ import { WHATSAPP_SERVICE, IWhatsAppService } from '../whatsapp/whatsapp.interfa
 import { Project, ProjectDocument } from '../projects/schemas/project.schema';
 import { Approval, ApprovalDocument } from '../approvals/schemas/approval.schema';
 import { ProjectAccessService, type Actor } from '../../common/access/project-access.service';
+<<<<<<< HEAD
+import { ActivityLogService } from '../activity-log/activity-log.service';
+
+type ApprovalLean = {
+  _id: Types.ObjectId;
+  status: string;
+  rejectionReason?: string;
+  createdAt?: Date;
+  customerConfirmed?: boolean;
+};
+
+const SHADE_CARD_MD_KIND = 'shade_card';
+const SHADE_CARD_CUSTOMER_KIND = 'shade_card_customer';
+=======
 
 /**
  * Makes free text safe to use inside a file name. The project title was used
@@ -24,6 +39,7 @@ export function safeFileSegment(text: string): string {
       .slice(0, 60) || 'Project'
   );
 }
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 
 @Injectable()
 export class ShadeCardService implements OnModuleInit {
@@ -37,6 +53,11 @@ export class ShadeCardService implements OnModuleInit {
     @Inject(DRIVE_SERVICE) private drive: IDriveService,
     @Inject(WHATSAPP_SERVICE) private whatsapp: IWhatsAppService,
     private access: ProjectAccessService,
+<<<<<<< HEAD
+    private activityLog: ActivityLogService,
+    private eventEmitter: EventEmitter2,
+=======
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   ) {}
 
   /**
@@ -46,7 +67,12 @@ export class ShadeCardService implements OnModuleInit {
   async onModuleInit() {
     try {
       const sends = (await this.approvalModel
-        .find({ kind: 'shade_card' })
+        .find({
+          $or: [
+            { kind: SHADE_CARD_CUSTOMER_KIND },
+            { kind: SHADE_CARD_MD_KIND, rawNotes: /WhatsApp/ },
+          ],
+        })
         .sort({ createdAt: 1 })
         .select('project createdAt')
         .lean()) as unknown as Array<{ project: Types.ObjectId; createdAt: Date }>;
@@ -77,6 +103,10 @@ export class ShadeCardService implements OnModuleInit {
     }
   }
 
+<<<<<<< HEAD
+  async findByProject(projectId: string, actor: Actor) {
+    await this.access.assertAccess(projectId, actor);
+=======
   /**
    * Every public method below checks the caller may see the project first. The
    * shade-card routes had no project check at all, so an Employee could read,
@@ -89,12 +119,17 @@ export class ShadeCardService implements OnModuleInit {
 
   /** Unchecked read, for use only after access has already been asserted. */
   private async loadEntries(projectId: string) {
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     return this.model
       .find({ project: new Types.ObjectId(projectId) })
       .sort({ slNo: 1, createdAt: 1 })
       .lean();
   }
 
+<<<<<<< HEAD
+  async create(projectId: string, dto: CreateShadeCardEntryDto, actor: Actor) {
+    await this.access.assertAccess(projectId, actor);
+=======
   /** Resolves the project an entry belongs to and asserts access to it. */
   private async assertEntryAccess(entryId: string, actor: Actor): Promise<void> {
     if (!Types.ObjectId.isValid(entryId)) throw new NotFoundException('shade_card.not_found');
@@ -106,6 +141,7 @@ export class ShadeCardService implements OnModuleInit {
   async create(projectId: string, dto: CreateShadeCardEntryDto, actor: Actor) {
     await this.access.assertAccess(projectId, actor);
     const actorId = actor._id;
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     // Auto-assign slNo as next available if not provided
     if (dto.slNo == null) {
       const count = await this.model.countDocuments({ project: new Types.ObjectId(projectId) });
@@ -114,13 +150,19 @@ export class ShadeCardService implements OnModuleInit {
     const entry = new this.model({
       ...dto,
       project: new Types.ObjectId(projectId),
-      createdBy: new Types.ObjectId(actorId),
+      createdBy: new Types.ObjectId(actor._id),
     });
     return entry.save();
   }
 
   async update(id: string, dto: UpdateShadeCardEntryDto, actor: Actor) {
+<<<<<<< HEAD
+    const existing = await this.model.findById(id).select('project').lean();
+    if (!existing) throw new NotFoundException('shade_card.not_found');
+    await this.access.assertAccess(String(existing.project), actor);
+=======
     await this.assertEntryAccess(id, actor);
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     const entry = await this.model.findByIdAndUpdate(
       id,
       { ...dto, updatedBy: new Types.ObjectId(actor._id) },
@@ -131,7 +173,13 @@ export class ShadeCardService implements OnModuleInit {
   }
 
   async remove(id: string, actor: Actor) {
+<<<<<<< HEAD
+    const existing = await this.model.findById(id).select('project').lean();
+    if (!existing) throw new NotFoundException('shade_card.not_found');
+    await this.access.assertAccess(String(existing.project), actor);
+=======
     await this.assertEntryAccess(id, actor);
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     const entry = await this.model.findByIdAndDelete(id);
     if (!entry) throw new NotFoundException('shade_card.not_found');
     return { deleted: true };
@@ -170,12 +218,98 @@ export class ShadeCardService implements OnModuleInit {
     return values.slice(0, 10).map((v) => ({ value: v, photoUrl: null }));
   }
 
+<<<<<<< HEAD
+  async getWorkflow(projectId: string, actor: Actor) {
+    await this.access.assertAccess(projectId, actor);
+    const entries = await this.findByProject(projectId, actor);
+    const md = await this.latestApproval(projectId, SHADE_CARD_MD_KIND);
+    const customer = await this.latestApproval(projectId, SHADE_CARD_CUSTOMER_KIND);
+    return {
+      entryCount: entries.length,
+      md: this.toSnapshot(md),
+      customer: this.toSnapshot(customer),
+      canSubmitMd: this.canSubmitMd(entries.length, md, customer),
+      canSendToCustomer: this.canSendToCustomer(md, customer),
+    };
+  }
+
+  /**
+   * Designer submits material selection for MD review. Never contacts the customer.
+   */
+  async submitMdReview(projectId: string, actor: Actor) {
+    await this.access.assertAccess(projectId, actor);
+    const entries = await this.findByProject(projectId, actor);
+=======
   async sendApproval(projectId: string, actor: Actor) {
     await this.access.assertAccess(projectId, actor);
     const actorId = actor._id;
     const entries = await this.loadEntries(projectId);
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     if (entries.length === 0) {
       throw new BadRequestException('shade_card.no_entries');
+    }
+
+    const md = await this.latestApproval(projectId, SHADE_CARD_MD_KIND);
+    const customer = await this.latestApproval(projectId, SHADE_CARD_CUSTOMER_KIND);
+    if (!this.canSubmitMd(entries.length, md, customer)) {
+      if (md?.status === 'pending') {
+        throw new BadRequestException('shade_card.md_review_pending');
+      }
+      throw new BadRequestException('shade_card.md_submit_not_allowed');
+    }
+
+    const project = await this.projectModel.findById(projectId).select('title').lean();
+    if (!project) throw new NotFoundException('project.not_found');
+
+    const summary = entries
+      .map((e) => `${e.area}: ${e.units.join(', ')} — ${e.material}: ${e.codeName}`)
+      .join('; ');
+    const approval = await this.approvalModel.create({
+      project: new Types.ObjectId(projectId),
+      kind: SHADE_CARD_MD_KIND,
+      rawNotes: `Material selection for "${project.title}" submitted for MD review (${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}). Not sent to customer. ${summary}`,
+      requestedBy: new Types.ObjectId(actor._id),
+      createdBy: new Types.ObjectId(actor._id),
+    });
+
+    await this.activityLog.record({
+      actor: actor._id,
+      action: 'approval.requested',
+      entity: 'approvals',
+      entityId: String(approval._id),
+      metadata: { kind: SHADE_CARD_MD_KIND, projectId },
+    });
+
+    this.eventEmitter.emit('approval.requested', {
+      approvalId: String(approval._id),
+      projectId,
+      kind: SHADE_CARD_MD_KIND,
+      requestedBy: actor._id,
+    });
+
+    return approval;
+  }
+
+  async sendApproval(projectId: string, actor: Actor) {
+    await this.access.assertAccess(projectId, actor);
+    const entries = await this.findByProject(projectId, actor);
+    if (entries.length === 0) {
+      throw new BadRequestException('shade_card.no_entries');
+    }
+
+    const md = await this.latestApproval(projectId, SHADE_CARD_MD_KIND);
+    const customer = await this.latestApproval(projectId, SHADE_CARD_CUSTOMER_KIND);
+    if (!this.canSendToCustomer(md, customer)) {
+      if (md?.status === 'pending') {
+        throw new BadRequestException('shade_card.md_review_pending');
+      }
+      if (md?.status === 'rejected') {
+        throw new BadRequestException('shade_card.md_rejected');
+      }
+      if (customer?.status === 'pending') {
+        throw new BadRequestException('shade_card.customer_pending');
+      }
+      throw new BadRequestException('shade_card.md_approval_required');
     }
 
     const project = await this.projectModel
@@ -224,18 +358,92 @@ export class ShadeCardService implements OnModuleInit {
       shadeCardRevision: revision,
     });
 
-    // Create a shade_card approval record so MD/GM can confirm in Approvals page
-    await this.approvalModel.create({
+    const approval = await this.approvalModel.create({
       project: new Types.ObjectId(projectId),
-      kind: 'shade_card',
-      rawNotes: `Material Approval Sheet R${revision} (${newEntries} new ${newEntries === 1 ? 'entry' : 'entries'}) sent to ${client?.name ?? 'customer'} via WhatsApp PDF. Waiting for client confirmation.`,
-      requestedBy: new Types.ObjectId(actorId),
-      createdBy: new Types.ObjectId(actorId),
+      kind: SHADE_CARD_CUSTOMER_KIND,
+      rawNotes: `Material Approval Sheet R${revision} (${newEntries} new ${newEntries === 1 ? 'entry' : 'entries'}) sent to ${client?.name ?? 'customer'} via WhatsApp PDF after MD approval. Waiting for client confirmation.`,
+      requestedBy: new Types.ObjectId(actor._id),
+      createdBy: new Types.ObjectId(actor._id),
+    });
+
+    await this.activityLog.record({
+      actor: actor._id,
+      action: 'approval.requested',
+      entity: 'approvals',
+      entityId: String(approval._id),
+      metadata: { kind: SHADE_CARD_CUSTOMER_KIND, projectId, revision },
+    });
+
+    this.eventEmitter.emit('approval.requested', {
+      approvalId: String(approval._id),
+      projectId,
+      kind: SHADE_CARD_CUSTOMER_KIND,
+      requestedBy: actor._id,
     });
 
     return { pdfUrl: uploaded.webViewLink, sentToPhone: client?.phone ?? null, revision, newEntries };
   }
 
+<<<<<<< HEAD
+  async assertCustomerApprovedForPurchase(projectId: string) {
+    const customer = await this.latestApproval(projectId, SHADE_CARD_CUSTOMER_KIND);
+    if (customer?.status === 'approved' || customer?.customerConfirmed) return;
+    throw new BadRequestException('shade_card.customer_approval_required');
+  }
+
+  private async latestApproval(projectId: string, kind: string): Promise<ApprovalLean | null> {
+    return this.approvalModel
+      .findOne({ project: new Types.ObjectId(projectId), kind })
+      .sort({ createdAt: -1 })
+      .lean() as Promise<ApprovalLean | null>;
+  }
+
+  private toSnapshot(row: ApprovalLean | null) {
+    if (!row) return null;
+    return {
+      _id: String(row._id),
+      status: row.status,
+      rejectionReason: row.rejectionReason ?? null,
+      createdAt: row.createdAt ?? null,
+      customerConfirmed: Boolean(row.customerConfirmed),
+    };
+  }
+
+  private canSubmitMd(
+    entryCount: number,
+    md: ApprovalLean | null,
+    customer: ApprovalLean | null,
+  ) {
+    if (entryCount === 0) return false;
+    if (md?.status === 'pending') return false;
+    if (customer?.status === 'pending') return false;
+    if (md?.status === 'rejected') return true;
+    if (md?.status === 'approved' && !customer) return false;
+    return true;
+  }
+
+  private canSendToCustomer(md: ApprovalLean | null, customer: ApprovalLean | null) {
+    if (md?.status !== 'approved') return false;
+    if (customer?.status === 'pending') return false;
+    if (!customer) return true;
+    const mdAt = md.createdAt ? new Date(md.createdAt).getTime() : 0;
+    const customerAt = customer.createdAt ? new Date(customer.createdAt).getTime() : 0;
+    return customer.status === 'rejected' || mdAt > customerAt;
+  }
+
+  async reorder(projectId: string, orderedIds: string[], actor: Actor) {
+    await this.access.assertAccess(projectId, actor);
+    const project = new Types.ObjectId(projectId);
+    await Promise.all(
+      orderedIds.map((id, idx) =>
+        this.model.updateOne(
+          { _id: new Types.ObjectId(id), project },
+          { $set: { slNo: idx + 1 } },
+        ),
+      ),
+    );
+    return this.findByProject(projectId, actor);
+=======
   async reorder(projectId: string, orderedIds: string[], actor: Actor) {
     if (
       !Types.ObjectId.isValid(projectId) ||
@@ -257,5 +465,6 @@ export class ShadeCardService implements OnModuleInit {
       ),
     );
     return this.loadEntries(projectId);
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   }
 }

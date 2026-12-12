@@ -11,7 +11,15 @@ export class Approval {
 
   @Prop({
     type: String,
-    enum: ['quotation', 'order_confirmation', 'client_update', 'drawing', 'customer_sign_off', 'shade_card'],
+    enum: [
+      'quotation',
+      'order_confirmation',
+      'client_update',
+      'drawing',
+      'customer_sign_off',
+      'shade_card',
+      'shade_card_customer',
+    ],
     required: true,
   })
   kind: string;

@@ -13,9 +13,13 @@ export interface ProjectOption {
   currentStage?: { _id?: string; name?: string } | string;
 }
 
+<<<<<<< HEAD
+export type DueChoice = 'none' | 'today' | 'tomorrow' | 'in3' | 'week';
+=======
 interface DepartmentOption { _id: string; name: string; order: number; }
 interface EmployeeOption { _id: string; name: string; email?: string; }
 type DropdownName = 'project' | 'department' | 'employee' | null;
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 
 interface Props {
   visible: boolean;
@@ -28,10 +32,20 @@ interface Props {
   onCreated: () => void;
 }
 
+<<<<<<< HEAD
+export function dueDate(choice: DueChoice): string | undefined {
+  if (choice === 'none') return undefined;
+  const days = { today: 0, tomorrow: 1, in3: 3, week: 7 }[choice];
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  d.setHours(18, 0, 0, 0); // end of the working day, local time
+  return d.toISOString();
+=======
 function calendarDate(date: Date): string {
   const value = new Date(date);
   value.setHours(18, 0, 0, 0);
   return value.toISOString();
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 }
 
 function stageId(p: ProjectOption) {

@@ -295,6 +295,10 @@ export default function ChatThreadScreen() {
             void loadLatest();
           }}
         />
+      ) : rows.length === 0 ? (
+        <View style={styles.emptyWrap}>
+          <Text style={styles.empty}>{t('chat.noMessages')}</Text>
+        </View>
       ) : (
         <FlatList
           data={rows}
@@ -318,7 +322,6 @@ export default function ChatThreadScreen() {
               />
             )
           }
-          ListEmptyComponent={<Text style={[styles.empty, { transform: [{ scaleY: -1 }] }]}>{t('chat.noMessages')}</Text>}
           ListFooterComponent={
             hasMore ? (
               <Pressable onPress={loadEarlier} disabled={loadingMore} style={styles.earlier} accessibilityRole="button">
@@ -388,7 +391,8 @@ const styles = StyleSheet.create({
   list: { paddingVertical: spacing.md, flexGrow: 1 },
   dateWrap: { alignItems: 'center', marginVertical: spacing.md },
   date: { ...font.caption, fontWeight: '800', backgroundColor: colors.neutralSoft, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
-  empty: { textAlign: 'center', color: colors.textSubtle, marginTop: 48, fontSize: 16 },
+  emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
+  empty: { textAlign: 'center', color: colors.textSubtle, fontSize: 16 },
   earlier: { alignItems: 'center', justifyContent: 'center', minHeight: size.minTap, marginVertical: spacing.sm },
   earlierText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
   mentions: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },

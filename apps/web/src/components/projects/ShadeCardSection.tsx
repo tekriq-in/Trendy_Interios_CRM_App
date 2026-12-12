@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { useAuthStore } from '@/store/auth.store';
+import { PERMISSIONS } from '@ti/shared';
 import { Printer, Plus, Pencil, Trash2, Upload, X, Palette } from 'lucide-react';
 import { FileUpload } from '@/components/ui/FileUpload';
 import type { UploadedFile } from '@/components/ui/FileUpload';
 import { AutocompleteInput } from '@/components/ui/AutocompleteInput';
 import type { Suggestion } from '@/components/ui/AutocompleteInput';
 import { useToast } from '@/components/ui/Toast';
+import { usePermissions } from '@/lib/usePermissions';
 
 const MATERIAL_TYPES = ['Acrylic', 'LAM', 'Louver', 'Veneer', 'PU', 'Membrane', 'Glass', 'Other'] as const;
 type MaterialType = typeof MATERIAL_TYPES[number];
@@ -60,8 +61,8 @@ export function ShadeCardSection({ projectId, projectTitle, clientName, sentRevi
 }) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const user = useAuthStore((s) => s.user);
-  const isDesign = user?.department?.name === 'Design' || user?.role === 'MD' || user?.role === 'GM';
+  const { hasPermission } = usePermissions();
+  const canManage = hasPermission(PERMISSIONS.PURCHASE_ITEMS_ADD);
 
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<ShadeCardEntry | null>(null);
@@ -182,7 +183,7 @@ export function ShadeCardSection({ projectId, projectTitle, clientName, sentRevi
               Generate Sheet
             </a>
           )}
-          {isDesign && (
+          {canManage && (
             <button
               onClick={openAdd}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
@@ -200,7 +201,7 @@ export function ShadeCardSection({ projectId, projectTitle, clientName, sentRevi
         <div className="text-center py-8">
           <Palette className="w-10 h-10 text-slate-300 mx-auto mb-3" />
           <p className="text-sm text-slate-400">No shade card entries yet.</p>
-          {isDesign && (
+          {canManage && (
             <button onClick={openAdd} className="mt-3 text-xs text-indigo-600 hover:underline">
               Add first entry
             </button>
@@ -252,7 +253,7 @@ export function ShadeCardSection({ projectId, projectTitle, clientName, sentRevi
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700" title={`Not sent yet — goes out in R${lastSent + 1}`}>NEW</span>
                       ) : null}
                       <span className="text-xs text-slate-400 font-mono">#{entry.slNo}</span>
-                      {isDesign && (
+                      {canManage && (
                         <>
                           <button onClick={() => openEdit(entry)}
                             className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 opacity-0 group-hover:opacity-100 transition-all">

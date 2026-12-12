@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card } from '../ui';
 import { colors, font, spacing, taskStatusTone } from '../../theme';
@@ -22,6 +23,7 @@ interface TaskCardProps {
   onStart: () => void;
   onDone: () => void;
   onPhoto: () => void;
+  onEdit?: () => void;
 }
 
 function formatDue(iso: string | undefined, locale: string): string | null {
@@ -42,7 +44,7 @@ function formatDue(iso: string | undefined, locale: string): string | null {
  * Buttons are full 52dp and labelled, never icon-only, so they are readable
  * and tappable with a work-worn hand.
  */
-export function TaskCard({ task, busy = false, canEdit = true, projectTitle, onStart, onDone, onPhoto }: TaskCardProps) {
+export function TaskCard({ task, busy = false, canEdit = true, projectTitle, onStart, onDone, onPhoto, onEdit }: TaskCardProps) {
   const { t, i18n } = useTranslation();
   const due = formatDue(task.dueDate, i18n.language);
   const assignee = typeof task.assignedTo === 'object' ? task.assignedTo?.name : undefined;
@@ -58,7 +60,23 @@ export function TaskCard({ task, busy = false, canEdit = true, projectTitle, onS
       ) : null}
       <View style={styles.top}>
         <Text style={[styles.title, isDone && styles.titleDone]}>{task.title}</Text>
-        <Badge label={t(`status.${task.status}`, { defaultValue: task.status })} tone={taskStatusTone[task.status] ?? 'neutral'} />
+        <View style={styles.statusGroup}>
+          <Badge label={t(`status.${task.status}`, { defaultValue: task.status })} tone={taskStatusTone[task.status] ?? 'neutral'} />
+          {task.status === 'pending' && canEdit && onEdit ? (
+            <Pressable
+              onPress={onEdit}
+              disabled={busy}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('tasks.edit')}
+              style={styles.editButton}
+            >
+              <View style={styles.editIconBackground}>
+                <Ionicons name="pencil" size={13} color={colors.primary} />
+              </View>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
       <Text style={styles.meta}>
         {[assignee, due ? t('project.due', { date: due }) : null, photoCount > 0 ? `${photoCount} ${t('task.photo').toLowerCase()}` : null]
@@ -89,6 +107,21 @@ const styles = StyleSheet.create({
   card: { marginBottom: spacing.md },
   project: { color: colors.primary, fontSize: 13, fontWeight: '800', marginBottom: 6 },
   top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md },
+  statusGroup: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  editButton: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editIconBackground: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+  },
   title: { ...font.h3, flex: 1 },
   titleDone: { color: colors.textSubtle, textDecorationLine: 'line-through' },
   meta: { ...font.caption, marginTop: 6 },

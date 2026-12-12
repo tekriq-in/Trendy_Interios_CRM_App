@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -70,7 +70,7 @@ export class TasksService {
 
   async update(
     id: string,
-    dto: { status?: string; assignedToId?: string; dueDate?: Date; photoId?: string },
+    dto: { title?: string; status?: string; assignedToId?: string; dueDate?: Date; photoId?: string },
     actor: { _id: string; rolePermissions: string[] },
   ) {
     const task = await this.taskModel.findById(id);
@@ -86,6 +86,11 @@ export class TasksService {
     if (!canEdit) throw new ForbiddenException('auth.insufficient_permissions');
 
     const update: Record<string, unknown> = {};
+    if (dto.title !== undefined) {
+      const title = dto.title.trim();
+      if (!title) throw new BadRequestException('task.title_required');
+      update.title = title;
+    }
     if (dto.status !== undefined) {
       update.status = dto.status;
       if (dto.status === 'done') update.completedAt = new Date();

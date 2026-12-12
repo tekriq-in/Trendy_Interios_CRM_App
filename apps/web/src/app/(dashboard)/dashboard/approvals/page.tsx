@@ -56,8 +56,13 @@ const KIND_LABELS: Record<string, { label: string; color: string }> = {
   client_update:      { label: 'Client Update',      color: 'bg-amber-50 text-amber-700 ring-amber-200' },
   drawing:            { label: 'Drawing',             color: 'bg-teal-50 text-teal-700 ring-teal-200' },
   customer_sign_off:  { label: 'Customer Sign-Off',  color: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
-  shade_card:         { label: 'Shade Card Approval', color: 'bg-indigo-50 text-indigo-700 ring-indigo-200' },
+  shade_card:           { label: 'Material Selection (MD)', color: 'bg-indigo-50 text-indigo-700 ring-indigo-200' },
+  shade_card_customer:  { label: 'Customer Material Approval', color: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
 };
+
+const REQUEST_KIND_LABELS = Object.fromEntries(
+  Object.entries(KIND_LABELS).filter(([k]) => !k.startsWith('shade_card')),
+);
 
 function DeliveryChip({ status }: { status?: string }) {
   if (!status) return null;
@@ -626,7 +631,7 @@ export default function ApprovalsPage() {
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">Approval type</label>
                 <div className="grid grid-cols-2 gap-2">
-                  {Object.entries(KIND_LABELS).map(([k, v]) => (
+                  {Object.entries(REQUEST_KIND_LABELS).map(([k, v]) => (
                     <button
                       key={k}
                       onClick={() => {

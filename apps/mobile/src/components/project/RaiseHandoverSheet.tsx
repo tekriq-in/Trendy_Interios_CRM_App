@@ -1,6 +1,10 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
+<<<<<<< HEAD
+import { randomUUID } from 'expo-crypto';
+=======
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 import { useTranslation } from 'react-i18next';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,7 +25,11 @@ interface Props {
   projectId: string;
   from: StageDept;
   to: StageDept;
+<<<<<<< HEAD
+  onRaised: (queued?: boolean, autoApproved?: boolean) => void;
+=======
   onRaised: (queued?: boolean) => void;
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 }
 
 /**
@@ -59,7 +67,11 @@ export function RaiseHandoverSheet({ visible, onClose, projectId, from, to, onRa
     }
     setSubmitting(true);
     setError('');
+<<<<<<< HEAD
+    const clientRequestId = randomUUID();
+=======
     const clientRequestId = createRequestId();
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     const proofFileIds: string[] = [];
     try {
       const connection = await NetInfo.fetch();
@@ -85,15 +97,14 @@ export function RaiseHandoverSheet({ visible, onClose, projectId, from, to, onRa
       for (const photo of photos) {
         proofFileIds.push(await uploadProjectPhoto(photo, projectId, from._id));
       }
-      await api.post('/handovers', {
-        projectId,
+      const response = await api.post<{ autoApproved: boolean }>(`/projects/${projectId}/mobile-handovers`, {
         fromDepartmentId: from._id,
         toDepartmentId: to._id,
         proofFileIds,
         notes: notes.trim() || undefined,
         clientRequestId,
       });
-      onRaised();
+      onRaised(false, response.data.autoApproved);
       onClose();
     } catch (err) {
       if (describeApiError(err, '') === 'offline') {

@@ -15,7 +15,7 @@ export class NotificationEventsService {
     @InjectModel(User.name) private userModel: Model<UserDocument>,
   ) {}
 
-  private async tokensForPermission(permission: string): Promise<string[]> {
+  private async tokensForPermission(permission: string, excludedUserId?: string): Promise<string[]> {
     const users = await this.userModel
       .find({ isActive: true, fcmToken: { $exists: true, $ne: '' } })
       .populate<{ role: { permissions: string[] } }>('role', 'permissions')
@@ -24,7 +24,7 @@ export class NotificationEventsService {
     return users
       .filter((u) => {
         const perms: string[] = (u.role as unknown as { permissions: string[] })?.permissions ?? [];
-        return perms.includes(permission);
+        return perms.includes(permission) && String(u._id) !== excludedUserId;
       })
       .map((u) => u.fcmToken)
       .filter(Boolean) as string[];
@@ -41,6 +41,8 @@ export class NotificationEventsService {
         quotation: 'Quotation',
         order_confirmation: 'Order Confirmation',
         drawing: 'Drawing',
+        shade_card: 'Material Selection (MD)',
+        shade_card_customer: 'Customer Material Approval',
       };
 
       await this.notifications.sendToMany(
@@ -77,8 +79,11 @@ export class NotificationEventsService {
     projectId: string;
     status: string;
     toDepartmentId?: string;
+    raisedById?: string;
+    suppressNotification?: boolean;
   }) {
     try {
+      if (payload.suppressNotification) return;
       const statusMessages: Record<string, { title: string; body: string }> = {
         confirmed: { title: 'Handover Confirmed', body: 'A handover is ready for your acceptance.' },
         accepted:  { title: 'Handover Accepted ✓', body: 'The handover was accepted — stage advancing.' },
@@ -88,7 +93,10 @@ export class NotificationEventsService {
       const notification = statusMessages[payload.status];
       if (!notification) return;
 
-      const tokens = await this.tokensForPermission(PERMISSIONS.HANDOVERS_ACCEPT_TO);
+      const tokens = await this.tokensForPermission(
+        PERMISSIONS.HANDOVERS_ACCEPT_TO,
+        payload.status === 'confirmed' ? payload.raisedById : undefined,
+      );
       if (!tokens.length) return;
 
       await this.notifications.sendToMany(
@@ -99,6 +107,23 @@ export class NotificationEventsService {
       );
     } catch (err) {
       this.logger.warn(`FCM handover.status_changed failed: ${(err as Error).message}`);
+    }
+  }
+
+  @OnEvent('handover.raised')
+  async onHandoverRaised(payload: { handoverId: string; projectId: string; raisedById: string }) {
+    try {
+      const tokens = await this.tokensForPermission(PERMISSIONS.HANDOVERS_CONFIRM_FROM, payload.raisedById);
+      if (!tokens.length) return;
+
+      await this.notifications.sendToMany(
+        tokens,
+        'Handover Approval Needed',
+        'A new handover is waiting for Admin approval.',
+        { type: 'handover', handoverId: payload.handoverId, projectId: payload.projectId },
+      );
+    } catch (err) {
+      this.logger.warn(`FCM handover.raised failed: ${(err as Error).message}`);
     }
   }
 }

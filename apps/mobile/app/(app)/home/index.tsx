@@ -102,14 +102,14 @@ export default function HomeScreen() {
             tone={openBlockers > 0 ? 'danger' : 'success'}
             value={openBlockers}
             label={t('home.blocked')}
-            onPress={() => router.push('/(app)/blockers')}
+            onPress={() => router.push('/hidden-blockers')}
           />
           <Tile
             icon="swap-horizontal"
             tone={waitingHandovers > 0 ? 'warning' : 'success'}
             value={waitingHandovers}
             label={t('home.handovers')}
-            onPress={() => router.push('/(app)/handovers')}
+            onPress={() => router.push('/hidden-handovers')}
           />
         </View>
 

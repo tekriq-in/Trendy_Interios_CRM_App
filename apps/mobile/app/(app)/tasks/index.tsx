@@ -15,7 +15,11 @@ import { TaskCard, type TaskRow } from '../../../src/components/project/TaskCard
 import { AddPhotoSheet } from '../../../src/components/project/AddPhotoSheet';
 import { PendingPhotos } from '../../../src/components/project/PendingPhotos';
 import { CreateTaskSheet, type ProjectOption } from '../../../src/components/tasks/CreateTaskSheet';
+<<<<<<< HEAD
+import { EditTaskSheet } from '../../../src/components/tasks/EditTaskSheet';
+=======
 import type { PickedPhoto } from '../../../src/utils/photo';
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 import { colors, font, spacing } from '../../../src/theme';
 
 interface ProjectRef extends ProjectOption {
@@ -57,7 +61,11 @@ export default function TasksScreen() {
   const [filter, setFilter] = useState<Filter>('open');
   const [scope, setScope] = useState<'mine' | 'team'>('mine');
   const [showCreate, setShowCreate] = useState(false);
+<<<<<<< HEAD
+  const [editingTask, setEditingTask] = useState<FlatTask | null>(null);
+=======
   const [photoTarget, setPhotoTarget] = useState<FlatTask | null>(null);
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 
   const load = useCallback(async () => {
     try {
@@ -211,7 +219,12 @@ export default function TasksScreen() {
               canEdit={canEdit}
               onStart={() => actions.setStatus(item._id, 'in_progress')}
               onDone={() => actions.setStatus(item._id, 'done')}
+<<<<<<< HEAD
+              onPhoto={() => actions.addPhoto({ projectId: item.projectId, departmentId: item.departmentId, taskId: item._id })}
+              onEdit={() => setEditingTask(item)}
+=======
               onPhoto={() => setPhotoTarget(item)}
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
             />
           )}
         />
@@ -228,6 +241,16 @@ export default function TasksScreen() {
           void load();
         }}
       />
+<<<<<<< HEAD
+      <EditTaskSheet
+        visible={editingTask !== null}
+        task={editingTask}
+        onClose={() => setEditingTask(null)}
+        onSaved={() => {
+          showToast(t('tasks.updated'), 'success');
+          void load();
+        }}
+=======
       <AddPhotoSheet
         visible={photoTarget !== null}
         onClose={() => setPhotoTarget(null)}
@@ -238,6 +261,7 @@ export default function TasksScreen() {
             fileName,
           )
           : Promise.resolve(false)}
+>>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       />
     </View>
   );

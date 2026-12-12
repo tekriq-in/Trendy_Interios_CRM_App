@@ -9,12 +9,14 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FileUpload, UploadedFile } from '@/components/ui/FileUpload';
 import { FileViewerModal } from '@/components/ui/FileViewerModal';
 
-interface NameObj { name: string; }
+interface NameObj { name: string; roleName?: string; }
 interface ProjectObj { _id: string; title: string; }
 interface ProofFile { _id: string; fileName: string; driveLink: string; mimeType: string; }
 interface Handover {
   _id: string;
   status: 'draft' | 'confirmed' | 'accepted' | 'rejected';
+  directStageAdvance?: boolean;
+  stageAdvanceRequest?: boolean;
   project?: ProjectObj | string;
   fromDepartment?: NameObj | string;
   toDepartment?: NameObj | string;
@@ -59,6 +61,10 @@ const STATUS_LABEL: Record<string, string> = {
 function nameOf(v: NameObj | string | undefined) {
   if (!v) return '—';
   return typeof v === 'object' ? v.name : v;
+}
+
+function roleNameOf(v: NameObj | string | undefined) {
+  return typeof v === 'object' && v ? v.roleName : undefined;
 }
 
 export default function HandoversPage() {
@@ -115,7 +121,12 @@ export default function HandoversPage() {
 
   const confirmMut = useMutation({
     mutationFn: (id: string) => apiClient.patch(`/handovers/${id}/confirm`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['handovers'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['handovers'] });
+      qc.invalidateQueries({ queryKey: ['projects'] });
+      qc.invalidateQueries({ queryKey: ['project'] });
+      qc.invalidateQueries({ queryKey: ['tasks'] });
+    },
   });
 
   const acceptMut = useMutation({
@@ -143,6 +154,9 @@ export default function HandoversPage() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="font-semibold text-slate-900 text-sm">{projectName(h.project)}</div>
+            {h.stageAdvanceRequest && (
+              <div className="text-xs font-medium text-indigo-700 mt-1">Stage advancement requested</div>
+            )}
             <div className="flex items-center gap-1.5 mt-1 text-sm text-slate-500">
               <span>{nameOf(h.fromDepartment)}</span>
               <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
@@ -176,10 +190,21 @@ export default function HandoversPage() {
               </div>
             )}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-col items-end gap-1 shrink-0">
             <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${STATUS_STYLE[h.status]}`}>
               {STATUS_LABEL[h.status] ?? h.status}
             </span>
+            {h.directStageAdvance && (
+              <span className="text-[11px] text-slate-500">
+                Advanced by {nameOf(h.raisedBy)} ({roleNameOf(h.raisedBy) ?? 'MD/GM'})
+              </span>
+            )}
+            {!h.directStageAdvance && h.raisedBy && (
+              <span className="text-[11px] text-slate-500">
+                Raised by {nameOf(h.raisedBy)}
+                {roleNameOf(h.raisedBy) ? ` (${roleNameOf(h.raisedBy)})` : ''}
+              </span>
+            )}
           </div>
         </div>
 
@@ -191,7 +216,8 @@ export default function HandoversPage() {
               disabled={confirmMut.isPending}
               className="flex items-center gap-1.5 text-sm font-semibold bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 disabled:opacity-50 transition-colors shadow-sm"
             >
-              <ChevronRight className="w-4 h-4" /> Confirm Handover
+              <ChevronRight className="w-4 h-4" />
+              {h.stageAdvanceRequest ? 'Approve & Advance Stage' : 'Confirm Handover'}
             </button>
           </div>
         )}

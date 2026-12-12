@@ -29,9 +29,11 @@ interface Project {
 }
 interface Task {
   _id: string; title: string; status: string;
+  department?: { _id: string; name?: string } | string;
   assignedTo?: { _id: string; name: string } | string;
   dueDate?: string;
 }
+interface StageAdvanceHandover { status: string; stageAdvanceRequest?: boolean; }
 interface TaskForm {
   title: string; departmentId: string; assignedToId: string; dueDate: string;
 }
@@ -65,6 +67,9 @@ export default function ProjectDetailPage({ params }: Props) {
   const canManageAdditionalWork =
     canEditProject || hasPermission(PERMISSIONS.PROJECTS_READ_OWN);
   const canAdvanceProject = hasPermission(PERMISSIONS.PROJECTS_ADVANCE_STAGE);
+  const isAdmin =
+    ['MD', 'GM'].includes(authUser?.role.toUpperCase() ?? '') ||
+    hasPermission(PERMISSIONS.PROJECTS_READ_ALL);
   const canCreateTask = hasPermission(PERMISSIONS.TASKS_CREATE);
   const canEditTask = hasPermission(PERMISSIONS.TASKS_EDIT);
   const canUploadDocuments = hasPermission(PERMISSIONS.DOCUMENTS_UPLOAD);
@@ -95,9 +100,14 @@ export default function ProjectDetailPage({ params }: Props) {
     queryFn: () => apiClient.get(`/projects/${id}`).then((r) => r.data),
   });
 
-  const { data: tasks = [] } = useQuery<Task[]>({
+  const { data: tasks = [], isLoading: tasksLoading } = useQuery<Task[]>({
     queryKey: ['tasks', id],
     queryFn: () => apiClient.get(`/projects/${id}/tasks`).then((r) => r.data),
+  });
+
+  const { data: projectHandovers = [] } = useQuery<StageAdvanceHandover[]>({
+    queryKey: ['handovers', 'project', id],
+    queryFn: () => apiClient.get('/handovers', { params: { projectId: id } }).then((r) => r.data),
   });
 
   const { data: departments = [] } = useQuery<Dept[]>({
@@ -140,6 +150,8 @@ export default function ProjectDetailPage({ params }: Props) {
       apiClient.post(`/projects/${id}/advance-stage`, { nextStageId }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['project', id] });
+      qc.invalidateQueries({ queryKey: ['handovers'] });
+      qc.invalidateQueries({ queryKey: ['projects'] });
       setAdvancing(false);
       setShowAdvanceModal(false);
       toast('success', 'Stage advanced successfully.');
@@ -150,6 +162,21 @@ export default function ProjectDetailPage({ params }: Props) {
         ?.response?.data?.message;
       const message = Array.isArray(responseMessage) ? responseMessage.join(' ') : responseMessage;
       toast('error', message || 'Failed to advance stage.');
+    },
+  });
+
+  const requestStageAdvanceMut = useMutation({
+    mutationFn: (nextStageId: string) =>
+      apiClient.post(`/projects/${id}/request-stage-advance`, { nextStageId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['handovers'] });
+      toast('success', 'Stage request sent to MD/GM for handover confirmation.');
+    },
+    onError: (error: unknown) => {
+      const responseMessage = (error as { response?: { data?: { message?: string | string[] } } })
+        ?.response?.data?.message;
+      const message = Array.isArray(responseMessage) ? responseMessage.join(' ') : responseMessage;
+      toast('error', message || 'Failed to request the next stage.');
     },
   });
 
@@ -264,6 +291,18 @@ export default function ProjectDetailPage({ params }: Props) {
 
   const currentStageId = typeof project.currentStage === 'object' ? project.currentStage?._id : project.currentStage;
   const completedStageIds = new Set((project.stageHistory ?? []).filter((h) => h.completedAt).map((h) => typeof h.stage === 'object' ? h.stage._id : h.stage));
+  const currentStageTasks = tasks.filter((task) => {
+    const taskDepartmentId = typeof task.department === 'object'
+      ? task.department?._id
+      : task.department;
+    return taskDepartmentId === currentStageId;
+  });
+  const currentStageTasksComplete = currentStageTasks.every((task) => task.status === 'done');
+  const pendingStageAdvanceRequest = projectHandovers.some(
+    (handover) =>
+      handover.stageAdvanceRequest &&
+      (handover.status === 'draft' || handover.status === 'confirmed'),
+  );
 
   const sortedDepts = [...departments].sort((a, b) => a.order - b.order);
   const currentIdx = sortedDepts.findIndex((d) => d._id === currentStageId);
@@ -291,9 +330,20 @@ export default function ProjectDetailPage({ params }: Props) {
   const shadeCardApproval = projectApprovals.find((a) => a.kind === 'shade_card' && (a.status === 'pending' || a.status === 'approved'));
   const shadeCardApproved = shadeCardApproval?.status === 'approved';
   const shadeCardPending = shadeCardApproval?.status === 'pending';
-  // Design→Purchase requires shade card entries AND customer approval
-  const needsShadeCardGate = isDesignStage && nextStage?.name === 'Purchase';
+  // Only employees use the customer-approval flow for Design → Purchase.
+  const needsShadeCardGate =
+    isDesignStage && nextStage?.name === 'Purchase' && !isAdmin;
   const canAdvanceDesign = !needsShadeCardGate || shadeCardApproved;
+
+  function advanceToNextStage() {
+    if (!nextStage) return;
+    if (isAdmin) {
+      setAdvancing(true);
+      advanceMut.mutate(nextStage._id);
+      return;
+    }
+    requestStageAdvanceMut.mutate(nextStage._id);
+  }
 
   function buildShadeCardMessage() {
     const clientName = project?.client?.name ?? 'Customer';
@@ -375,7 +425,12 @@ export default function ProjectDetailPage({ params }: Props) {
       <div className="bg-white border border-slate-200 rounded-xl p-5">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Stage Pipeline</h2>
-          {canAdvance && nextStage && (project.status === 'active' || (needsShadeCardGate && project.status === 'waiting_for_client_approval')) && (
+          {pendingStageAdvanceRequest && (
+            <span className="text-xs font-medium text-amber-700 bg-amber-50 px-3 py-1.5 rounded-lg">
+              Requested — waiting for MD/GM confirmation
+            </span>
+          )}
+          {canAdvance && nextStage && !pendingStageAdvanceRequest && (project.status === 'active' || (needsShadeCardGate && project.status === 'waiting_for_client_approval')) && (
             needsShadeCardGate ? (
               /* Design → Purchase: gated by shade card customer approval */
               <button
@@ -386,14 +441,24 @@ export default function ProjectDetailPage({ params }: Props) {
                 {project.status === 'waiting_for_client_approval' ? 'View Approval Status' : 'Complete Design'}
               </button>
             ) : (
-              /* All other stages: direct advance */
+              /* Admins advance directly; employees request a confirmed handover. */
               <button
-                onClick={() => { setAdvancing(true); advanceMut.mutate(nextStage._id); }}
-                disabled={advancing || advanceMut.isPending}
+                onClick={advanceToNextStage}
+                disabled={
+                  isAdmin
+                    ? advancing || advanceMut.isPending
+                    : tasksLoading || !currentStageTasksComplete || requestStageAdvanceMut.isPending
+                }
                 className="flex items-center gap-1.5 text-sm font-semibold text-white bg-indigo-600 px-3 py-1.5 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
               >
-                {advancing || advanceMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                Advance to {nextStage.name}
+                {advancing || advanceMut.isPending || requestStageAdvanceMut.isPending
+                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  : <ChevronRight className="w-3.5 h-3.5" />}
+                {isAdmin
+                  ? `Advance to ${nextStage.name}`
+                  : currentStageTasksComplete
+                    ? `Request to ${nextStage.name}`
+                    : 'Complete current tasks first'}
               </button>
             )
           )}
@@ -861,7 +926,7 @@ export default function ProjectDetailPage({ params }: Props) {
       )}
 
       {/* Complete Design / Shade Card Approval Modal */}
-      {showAdvanceModal && nextStage && (
+      {showAdvanceModal && nextStage && needsShadeCardGate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
           onClick={(e) => { if (e.target === e.currentTarget) setShowAdvanceModal(false); }}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
@@ -925,12 +990,28 @@ export default function ProjectDetailPage({ params }: Props) {
                   <span className="text-sm font-semibold text-slate-800">Advance to {nextStage.name}</span>
                 </div>
                 <button
-                  onClick={() => { setAdvancing(true); advanceMut.mutate(nextStage._id); }}
-                  disabled={!shadeCardApproved || advancing || advanceMut.isPending}
+                  onClick={advanceToNextStage}
+                  disabled={
+                    !shadeCardApproved ||
+                    !currentStageTasksComplete ||
+                    pendingStageAdvanceRequest ||
+                    tasksLoading ||
+                    advancing ||
+                    advanceMut.isPending ||
+                    requestStageAdvanceMut.isPending
+                  }
                   className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 transition-colors"
                 >
-                  {advancing || advanceMut.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ChevronRight className="w-4 h-4" />}
-                  {shadeCardApproved ? `Advance to ${nextStage.name}` : 'Waiting for customer approval…'}
+                  {advancing || advanceMut.isPending || requestStageAdvanceMut.isPending
+                    ? <Loader2 className="w-4 h-4 animate-spin" />
+                    : <ChevronRight className="w-4 h-4" />}
+                  {pendingStageAdvanceRequest
+                    ? 'Requested — waiting for MD/GM'
+                    : !shadeCardApproved
+                      ? 'Waiting for customer approval…'
+                      : !currentStageTasksComplete
+                        ? 'Complete current tasks first'
+                        : `Request to ${nextStage.name}`}
                 </button>
               </div>
             </div>

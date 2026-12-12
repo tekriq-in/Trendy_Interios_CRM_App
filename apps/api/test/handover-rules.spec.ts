@@ -6,6 +6,7 @@ import { HandoversService } from '../src/modules/handovers/handovers.service';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 import { PERMISSIONS } from '@ti/shared';
 import { ProjectAccessService } from '../src/common/access/project-access.service';
+import { ProjectsService } from '../src/modules/projects/projects.service';
 
 const mockHandoverModel = {
   find: jest.fn(),
@@ -22,6 +23,7 @@ const allowAllAccess = {
 
 const mockActivityLog = { record: jest.fn() };
 const mockEventEmitter = { emit: jest.fn() };
+const mockProjectsService = { advanceStageFromHandover: jest.fn() };
 
 describe('Handover Rules', () => {
   let service: HandoversService;
@@ -35,6 +37,7 @@ describe('Handover Rules', () => {
         { provide: ActivityLogService, useValue: mockActivityLog },
         { provide: EventEmitter2, useValue: mockEventEmitter },
         { provide: ProjectAccessService, useValue: allowAllAccess },
+        { provide: ProjectsService, useValue: mockProjectsService },
       ],
     }).compile();
 
@@ -73,6 +76,25 @@ describe('Handover Rules', () => {
     const [firstStage] = mockHandoverModel.aggregate.mock.calls[0][0];
     const [scopedProjectId] = firstStage.$match.project.$in;
     expect(String(scopedProjectId)).toBe(String(projectId));
+  });
+
+  it('hides legacy admin-created auto-draft handovers without proof files', async () => {
+    mockHandoverModel.aggregate.mockResolvedValue([]);
+
+    await service.findAll({
+      _id: actorId,
+      rolePermissions: [PERMISSIONS.PROJECTS_READ_ALL],
+    });
+
+    const pipeline = mockHandoverModel.aggregate.mock.calls[0][0];
+    const legacyDraftFilter = pipeline.find((stage: { $match?: { $nor?: unknown[] } }) => stage.$match?.$nor);
+    expect(legacyDraftFilter?.$match?.$nor).toEqual([
+      {
+        status: 'draft',
+        proofFiles: { $size: 0 },
+        'raisedBy.roleName': { $in: ['MD', 'GM'] },
+      },
+    ]);
   });
 
   it('throws BadRequestException when proofFileIds is missing', async () => {
@@ -122,6 +144,34 @@ describe('Handover Rules', () => {
     expect(result.status).toBe('draft');
   });
 
+  it('records an admin stage advance as completed without a confirmation step', async () => {
+    const projectId = new Types.ObjectId().toHexString();
+    const fromDepartmentId = new Types.ObjectId().toHexString();
+    const toDepartmentId = new Types.ObjectId().toHexString();
+    const adminId = new Types.ObjectId().toHexString();
+    mockHandoverModel.create.mockResolvedValue({ _id: new Types.ObjectId(), status: 'accepted' });
+
+    await service.recordDirectStageAdvance({
+      projectId,
+      fromDepartmentId,
+      toDepartmentId,
+      actorId: adminId,
+    });
+
+    expect(mockHandoverModel.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        project: new Types.ObjectId(projectId),
+        fromDepartment: new Types.ObjectId(fromDepartmentId),
+        toDepartment: new Types.ObjectId(toDepartmentId),
+        raisedBy: new Types.ObjectId(adminId),
+        confirmedBy: new Types.ObjectId(adminId),
+        acceptedBy: new Types.ObjectId(adminId),
+        status: 'accepted',
+        directStageAdvance: true,
+      }),
+    );
+  });
+
   it('throws ForbiddenException when actor lacks handovers:raise', async () => {
     const actor = { _id: actorId, rolePermissions: [] };
 
@@ -145,11 +195,45 @@ describe('Handover Rules', () => {
       status: 'confirmed',
       save: jest.fn(),
     });
-
     const actor = { _id: actorId, rolePermissions: [PERMISSIONS.HANDOVERS_CONFIRM_FROM] };
     await expect(service.confirm(handoverId, actor)).rejects.toThrow(
       'handover.invalid_transition',
     );
+  });
+
+  it('advances the project and completes the request when MD/GM confirms a stage request', async () => {
+    const handoverId = new Types.ObjectId().toHexString();
+    const projectId = new Types.ObjectId();
+    const fromDepartment = new Types.ObjectId();
+    const toDepartment = new Types.ObjectId();
+    const handover = {
+      project: projectId,
+      fromDepartment,
+      toDepartment,
+      raisedBy: new Types.ObjectId(),
+      stageAdvanceRequest: true,
+      status: 'draft',
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    mockHandoverModel.findById.mockResolvedValue(handover);
+
+    await service.confirm(handoverId, {
+      _id: actorId,
+      rolePermissions: [
+        PERMISSIONS.HANDOVERS_CONFIRM_FROM,
+        PERMISSIONS.PROJECTS_ADVANCE_STAGE,
+        PERMISSIONS.PROJECTS_READ_ALL,
+      ],
+    });
+
+    expect(mockProjectsService.advanceStageFromHandover).toHaveBeenCalledWith(
+      String(projectId),
+      String(fromDepartment),
+      String(toDepartment),
+      expect.objectContaining({ _id: actorId }),
+    );
+    expect(handover.status).toBe('accepted');
+    expect(handover.save).toHaveBeenCalledTimes(1);
   });
 
   it('throws BadRequestException when rejecting without a reason', async () => {

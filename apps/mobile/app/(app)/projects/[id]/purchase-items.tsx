@@ -23,7 +23,8 @@ const STATUS_KEY: Record<PurchaseItemStatus, string> = {
 
 export default function PurchaseItemsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const { can } = usePermissions();
   const { toast, show: showToast, hide: hideToast } = useToast();
 
@@ -134,7 +135,7 @@ export default function PurchaseItemsScreen() {
                   <Text style={styles.name}>#{item.slNo}  {item.item}</Text>
                   <Badge label={t(STATUS_KEY[item.status])} tone={STATUS_TONE[item.status]} />
                 </View>
-                {details ? <Text style={styles.details}>{details}</Text> : null}
+                {details ? <Text style={[styles.details, isTamil && styles.detailsTamil]}>{details}</Text> : null}
 
                 <View style={styles.qtyRow}>
                   <Qty label={t('purchase.qOrder')} value={fmtQty(item.quantity)} />
@@ -194,10 +195,12 @@ export default function PurchaseItemsScreen() {
 }
 
 function Qty({ label, value, color = colors.text }: { label: string; value: string; color?: string }) {
+  const { i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   return (
     <View style={styles.qty}>
       <Text style={[styles.qtyNum, { color }]}>{value}</Text>
-      <Text style={styles.qtyLabel} numberOfLines={1}>
+      <Text style={[styles.qtyLabel, isTamil && styles.qtyLabelTamil]} numberOfLines={isTamil ? undefined : 1}>
         {label}
       </Text>
     </View>
@@ -213,9 +216,11 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md },
   name: { ...font.h3, flex: 1 },
   details: { ...font.caption, marginTop: 4 },
+  detailsTamil: { fontSize: 12, lineHeight: 18 },
   qtyRow: { flexDirection: 'row', gap: spacing.sm, marginVertical: spacing.md },
   qty: { flex: 1, backgroundColor: colors.surfaceMuted, borderRadius: radius.md, paddingVertical: 10, alignItems: 'center' },
   qtyNum: { fontSize: 20, fontWeight: '800' },
   qtyLabel: { ...font.caption, fontSize: 12, marginTop: 2 },
+  qtyLabelTamil: { fontSize: 10, lineHeight: 14, flexShrink: 1, textAlign: 'center' },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 });

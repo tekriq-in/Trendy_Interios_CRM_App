@@ -54,6 +54,7 @@ function displayFileName(fileName: string): string {
 export default function ProjectDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const { can } = usePermissions();
   const { toast, show: showToast, hide: hideToast } = useToast();
   const pendingHandoverCount = useSelector((state: RootState) =>
@@ -218,10 +219,10 @@ export default function ProjectDetailScreen() {
         {/* Quick actions */}
         <Text style={styles.section}>{t('project.actions')}</Text>
         <View style={styles.grid}>
-          {canUpload ? <Action icon="camera" label={t('project.addPhoto')} onPress={() => setPhotoTarget({})} /> : null}
-          {canRaiseBlocker ? <Action icon="warning" label={t('project.raiseBlocker')} onPress={() => setShowBlocker(true)} tone="danger" /> : null}
-          <Action icon="chatbubbles" label={t('project.chat')} onPress={() => router.push(`/projects/${id}/chat` as never)} />
-          <Action icon="cart" label={t('project.items')} onPress={() => router.push(`/projects/${id}/purchase-items` as never)} />
+          {canUpload ? <Action icon="camera" label={t('project.addPhoto')} isTamil={isTamil} onPress={() => setPhotoTarget({})} /> : null}
+          {canRaiseBlocker ? <Action icon="warning" label={t('project.raiseBlocker')} isTamil={isTamil} onPress={() => setShowBlocker(true)} tone="danger" /> : null}
+          <Action icon="chatbubbles" label={t('project.chat')} isTamil={isTamil} onPress={() => router.push(`/projects/${id}/chat` as never)} />
+          <Action icon="cart" label={t('project.items')} isTamil={isTamil} onPress={() => router.push(`/projects/${id}/purchase-items` as never)} />
         </View>
 
         {/* Tasks */}
@@ -237,6 +238,7 @@ export default function ProjectDetailScreen() {
               task={task}
               busy={taskActions.busyId === task._id}
               canEdit={canEditTasks}
+              fitTamilActions
               onStart={() => taskActions.setStatus(task._id, 'in_progress')}
               onDone={() => taskActions.setStatus(task._id, 'done')}
               onPhoto={() => setPhotoTarget({ taskId: task._id })}
@@ -289,7 +291,7 @@ export default function ProjectDetailScreen() {
                   <Ionicons name={d.mimeType.includes('pdf') ? 'document-text' : 'image'} size={22} color={colors.primary} />
                 </View>
                 <View style={styles.flex}>
-                  <Text style={font.bodyStrong} numberOfLines={1}>{displayFileName(d.fileName)}</Text>
+                  <Text style={[font.bodyStrong, isTamil && styles.actionLabelTamil]} numberOfLines={isTamil ? undefined : 1}>{displayFileName(d.fileName)}</Text>
                   <Text style={font.caption}>{d.type.replace('drawing_', '').replace(/_/g, ' ')}</Text>
                 </View>
                 <Text style={styles.view}>{t('project.view')}</Text>
@@ -336,11 +338,13 @@ export default function ProjectDetailScreen() {
 function Action({
   icon,
   label,
+  isTamil,
   onPress,
   tone = 'primary',
 }: {
   icon: IconName;
   label: string;
+  isTamil: boolean;
   onPress: () => void;
   tone?: 'primary' | 'danger';
 }) {
@@ -352,7 +356,7 @@ function Action({
         <View style={[styles.actionIcon, { backgroundColor: bg }]}>
           <Ionicons name={icon} size={26} color={fg} />
         </View>
-        <Text style={styles.actionLabel} numberOfLines={2}>{label}</Text>
+        <Text style={[styles.actionLabel, isTamil && styles.actionLabelTamil]} numberOfLines={isTamil ? undefined : 2}>{label}</Text>
       </Card>
     </View>
   );
@@ -370,6 +374,7 @@ const styles = StyleSheet.create({
   action: { alignItems: 'center', paddingVertical: spacing.lg },
   actionIcon: { width: 52, height: 52, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   actionLabel: { ...font.bodyStrong, textAlign: 'center' },
+  actionLabelTamil: { fontSize: 13, lineHeight: 18, flexShrink: 1 },
   empty: { ...font.body, color: colors.textSubtle, textAlign: 'center', paddingVertical: 8 },
   final: { color: colors.success, fontSize: 15, fontWeight: '700', marginBottom: spacing.md },
   doc: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm },

@@ -33,7 +33,8 @@ const clientName = (p: ProjectRow) => (typeof p.client === 'object' ? (p.client?
 const stageName = (p: ProjectRow) => (typeof p.currentStage === 'object' ? (p.currentStage?.name ?? '') : '');
 
 export default function ProjectsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const { can } = usePermissions();
 
   const [projects, setProjects] = useState<ProjectRow[]>([]);
@@ -129,7 +130,7 @@ export default function ProjectsScreen() {
                   onChangeText={setQuery}
                   placeholder={t('projects.searchPlaceholder')}
                   placeholderTextColor={colors.placeholder}
-                  style={styles.searchInput}
+                  style={[styles.searchInput, isTamil && styles.searchInputTamil]}
                   accessibilityLabel={t('common.search')}
                   returnKeyType="search"
                   autoCorrect={false}
@@ -172,11 +173,11 @@ export default function ProjectsScreen() {
             >
               <View style={styles.cardTop}>
                 <View style={styles.flex}>
-                  <Text style={styles.cardTitle} numberOfLines={2}>
+                  <Text style={[styles.cardTitle, isTamil && styles.cardTitleTamil]} numberOfLines={isTamil ? undefined : 2}>
                     {item.title}
                   </Text>
                   {clientName(item) ? (
-                    <Text style={styles.cardSub} numberOfLines={1}>
+                    <Text style={[styles.cardSub, isTamil && styles.cardSubTamil]} numberOfLines={isTamil ? undefined : 1}>
                       {clientName(item)}
                     </Text>
                   ) : null}
@@ -186,8 +187,16 @@ export default function ProjectsScreen() {
               <View style={{ height: 12 }} />
               <ProgressBar value={item.progressPct} />
               {stageName(item) ? (
-                <View style={{ marginTop: 10 }}>
-                  <Badge label={stageName(item)} tone="primary" />
+                <View style={[styles.departmentBadgeRow, isTamil && styles.departmentBadgeRowTamil]}>
+                  {isTamil ? (
+                    <View style={styles.departmentBadgeTamil}>
+                      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68} style={styles.departmentBadgeTextTamil}>
+                        {stageName(item)}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Badge label={stageName(item)} tone="primary" />
+                  )}
                 </View>
               ) : null}
             </Card>
@@ -221,9 +230,16 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
   },
   searchInput: { flex: 1, fontSize: 16, color: colors.text, minHeight: size.control },
+  searchInputTamil: { fontSize: 14 },
   chips: { gap: 8, paddingVertical: spacing.md },
   card: { marginBottom: spacing.md },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardTitle: { ...font.h3 },
+  cardTitleTamil: { fontSize: 15, lineHeight: 21 },
   cardSub: { ...font.caption, marginTop: 2 },
+  cardSubTamil: { fontSize: 12, lineHeight: 18 },
+  departmentBadgeRow: { marginTop: 10 },
+  departmentBadgeRowTamil: { width: '100%', flexDirection: 'row' },
+  departmentBadgeTamil: { alignSelf: 'flex-start', flexShrink: 1, maxWidth: '100%', backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 4 },
+  departmentBadgeTextTamil: { maxWidth: '100%', flexShrink: 1, color: colors.primary, fontSize: 11, lineHeight: 15, fontWeight: '700' },
 });

@@ -10,6 +10,7 @@ import {
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { useDispatch } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import { api } from '../src/services/api';
 import { setAuth } from '../src/store/slices/auth.slice';
@@ -29,6 +30,8 @@ function decodeJwtSub(token: string): string | undefined {
 }
 
 export default function ChangePasswordScreen() {
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.language.startsWith('ta');
   const dispatch = useDispatch();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -38,19 +41,19 @@ export default function ChangePasswordScreen() {
 
   async function handleSubmit() {
     if (!currentPassword) {
-      showToast('Enter your current password.', 'error');
+      showToast(t('changePassword.enterCurrent'), 'error');
       return;
     }
     if (!PASSWORD_POLICY.test(newPassword)) {
-      showToast('Use 8–128 characters with uppercase, lowercase, and a number.', 'error');
+      showToast(t('changePassword.policy'), 'error');
       return;
     }
     if (newPassword !== confirmPassword) {
-      showToast('New passwords do not match.', 'error');
+      showToast(t('changePassword.mismatch'), 'error');
       return;
     }
     if (newPassword === currentPassword) {
-      showToast('New password must be different from the current password.', 'error');
+      showToast(t('changePassword.same'), 'error');
       return;
     }
 
@@ -72,10 +75,10 @@ export default function ChangePasswordScreen() {
           router.replace('/login');
         } else {
           const message = error.response?.data?.message;
-          showToast(Array.isArray(message) ? message.join(', ') : (message ?? 'Password change failed.'), 'error');
+          showToast(Array.isArray(message) ? message.join(', ') : (message ?? t('changePassword.failed')), 'error');
         }
       } else {
-        showToast('Password change failed. Please try again.', 'error');
+        showToast(t('changePassword.failedRetry'), 'error');
       }
     } finally {
       setLoading(false);
@@ -89,38 +92,38 @@ export default function ChangePasswordScreen() {
     >
       <Toast message={toast.message} kind={toast.kind} visible={toast.visible} onHide={hideToast} />
       <View style={styles.card}>
-        <Text style={styles.title}>Change your password</Text>
-        <Text style={styles.subtitle}>Enter your current password and choose a new password to continue.</Text>
+        <Text style={[styles.title, isTamil && styles.titleTamil]}>{t('changePassword.title')}</Text>
+        <Text style={[styles.subtitle, isTamil && styles.textTamil]}>{t('changePassword.subtitle')}</Text>
 
-        <Text style={styles.label}>Current password</Text>
+        <Text style={[styles.label, isTamil && styles.textTamil]}>{t('changePassword.current')}</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, isTamil && styles.inputTamil]}
           value={currentPassword}
           onChangeText={setCurrentPassword}
           secureTextEntry
           autoComplete="current-password"
-          accessibilityLabel="Current password"
+          accessibilityLabel={t('changePassword.current')}
         />
-        <Text style={styles.label}>New password</Text>
+        <Text style={[styles.label, isTamil && styles.textTamil]}>{t('changePassword.new')}</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, isTamil && styles.inputTamil]}
           value={newPassword}
           onChangeText={setNewPassword}
           secureTextEntry
           autoComplete="new-password"
           maxLength={128}
-          accessibilityLabel="New password"
+          accessibilityLabel={t('changePassword.new')}
         />
-        <Text style={styles.hint}>8–128 characters, including uppercase, lowercase, and a number.</Text>
-        <Text style={styles.label}>Confirm new password</Text>
+        <Text style={[styles.hint, isTamil && styles.hintTamil]}>{t('changePassword.hint')}</Text>
+        <Text style={[styles.label, isTamil && styles.textTamil]}>{t('changePassword.confirm')}</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, isTamil && styles.inputTamil]}
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry
           autoComplete="new-password"
           maxLength={128}
-          accessibilityLabel="Confirm new password"
+          accessibilityLabel={t('changePassword.confirm')}
         />
 
         <TouchableOpacity
@@ -128,7 +131,7 @@ export default function ChangePasswordScreen() {
           onPress={handleSubmit}
           disabled={loading}
         >
-          <Text style={styles.buttonText}>{loading ? 'Updating password…' : 'Set new password'}</Text>
+          <Text style={[styles.buttonText, isTamil && styles.buttonTextTamil]}>{loading ? t('changePassword.updating') : t('changePassword.submit')}</Text>
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
@@ -148,7 +151,9 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   title: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
+  titleTamil: { fontSize: 19, lineHeight: 27 },
   subtitle: { fontSize: 14, color: '#64748B', marginTop: 8, marginBottom: 24 },
+  textTamil: { fontSize: 13, lineHeight: 20 },
   label: { fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 },
   input: {
     minHeight: 48,
@@ -161,7 +166,9 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     backgroundColor: '#F8FAFC',
   },
+  inputTamil: { fontSize: 14, lineHeight: 20 },
   hint: { fontSize: 12, color: '#64748B', marginTop: -8, marginBottom: 14 },
+  hintTamil: { fontSize: 11, lineHeight: 17 },
   button: {
     backgroundColor: '#4F46E5',
     borderRadius: 10,
@@ -172,4 +179,5 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.5 },
   buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  buttonTextTamil: { fontSize: 14, lineHeight: 20, flexShrink: 1, textAlign: 'center' },
 });

@@ -26,7 +26,8 @@ function initials(name: string): string {
 }
 
 export default function ProfileScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const dispatch = useDispatch();
   const user = useCurrentUser();
   const accessToken = useSelector((s: RootState) => s.auth.accessToken);
@@ -86,13 +87,13 @@ export default function ProfileScreen() {
             <Text style={styles.avatarText}>{initials(name)}</Text>
           </View>
           <View style={styles.flex}>
-            <Text style={styles.name} numberOfLines={1}>
+            <Text style={[styles.name, isTamil && styles.nameTamil]} numberOfLines={isTamil ? undefined : 1}>
               {name}
             </Text>
             {user?.role ? <Text style={styles.meta}>{user.role}</Text> : null}
             {user?.departmentName ? <Text style={styles.meta}>{user.departmentName}</Text> : null}
             {user?.email ? (
-              <Text style={styles.meta} numberOfLines={1}>
+              <Text style={styles.meta} numberOfLines={isTamil ? undefined : 1}>
                 {user.email}
               </Text>
             ) : null}
@@ -106,14 +107,14 @@ export default function ProfileScreen() {
         </View>
 
         <Text style={styles.section}>{t('profile.sync')}</Text>
-        <View style={styles.statusActionsRow}>
-          <Card style={[styles.syncCard, styles.syncCardCompact]}>
+        <View style={[styles.statusActionsRow, isTamil && styles.statusActionsColumn]}>
+          <Card style={[styles.syncCard, styles.syncCardCompact, isTamil && styles.syncCardTamil]}>
             <Ionicons
               name={failedCount > 0 ? 'alert-circle' : pending === 0 ? 'checkmark-circle' : 'sync'}
               size={24}
               color={failedCount > 0 ? colors.danger : pending === 0 ? colors.success : colors.info}
             />
-            <Text style={styles.syncText} numberOfLines={2}>
+            <Text style={[styles.syncText, isTamil && styles.syncTextTamil]} numberOfLines={isTamil ? undefined : 2}>
               {failedCount > 0
                 ? t('common.failedSync', { count: failedCount })
                 : pending === 0
@@ -121,7 +122,7 @@ export default function ProfileScreen() {
                   : t('common.pendingSync', { count: pending })}
             </Text>
           </Card>
-          <View style={styles.signOutWrap}>
+          <View style={[styles.signOutWrap, isTamil && styles.signOutWrapTamil]}>
             <Button label={t('profile.signOut')} icon="log-out-outline" variant="danger" block={false} labelNumberOfLines={1} onPress={confirmSignOut} />
           </View>
         </View>
@@ -156,13 +157,18 @@ const styles = StyleSheet.create({
   },
   avatarText: { color: colors.onPrimary, fontSize: 22, fontWeight: '800' },
   name: { ...font.h2 },
+  nameTamil: { fontSize: 18, lineHeight: 24, flexShrink: 1 },
   meta: { ...font.caption, marginTop: 2 },
   section: { ...font.h3, marginTop: spacing.lg, marginBottom: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.md },
   statusActionsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: spacing.sm },
+  statusActionsColumn: { flexDirection: 'column', alignItems: 'stretch' },
   syncCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   syncCardCompact: { flex: 1, flexBasis: 160, minWidth: 148, padding: spacing.md },
+  syncCardTamil: { flex: 0, flexBasis: 'auto', minWidth: 0, width: '100%', padding: spacing.md },
   signOutWrap: { minWidth: 168, flexGrow: 0, flexShrink: 0, justifyContent: 'center' },
+  signOutWrapTamil: { minWidth: 0, width: '100%', alignSelf: 'stretch' },
   syncText: { ...font.bodyStrong, flex: 1 },
+  syncTextTamil: { fontSize: 14, lineHeight: 20 },
   failedActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 });

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +30,8 @@ interface Props {
 const NO_PROJECTS: { _id: string; title: string }[] = [];
 
 export function RaiseBlockerSheet({ visible, onClose, projectId, projects = NO_PROJECTS, onRaised }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const dispatch = useDispatch();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -116,10 +117,35 @@ export function RaiseBlockerSheet({ visible, onClose, projectId, projects = NO_P
       />
 
       <Text style={styles.label}>{t('blocker.type')}</Text>
-      <View style={styles.chips}>
-        <Chip label={t('blocker.internal')} selected={type === 'internal'} onPress={() => setType('internal')} />
-        <Chip label={t('blocker.clientSide')} selected={type === 'client_side'} onPress={() => setType('client_side')} />
-      </View>
+      {isTamil ? (
+        <View style={styles.typeOptionsTamil}>
+          {([
+            { value: 'internal' as const, label: t('blocker.internal') },
+            { value: 'client_side' as const, label: t('blocker.clientSide') },
+          ]).map((option) => {
+            const selected = type === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="button"
+                accessibilityLabel={option.label}
+                accessibilityState={{ selected }}
+                onPress={() => setType(option.value)}
+                style={[styles.typeOptionTamil, selected && styles.typeOptionTamilSelected]}
+              >
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[styles.typeOptionLabelTamil, selected && styles.typeOptionLabelTamilSelected]}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <View style={styles.chips}>
+          <Chip label={t('blocker.internal')} selected={type === 'internal'} onPress={() => setType('internal')} />
+          <Chip label={t('blocker.clientSide')} selected={type === 'client_side'} onPress={() => setType('client_side')} />
+        </View>
+      )}
 
       {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
       <Button label={t('blocker.submit')} icon="warning" onPress={submit} loading={submitting} />
@@ -130,5 +156,10 @@ export function RaiseBlockerSheet({ visible, onClose, projectId, projects = NO_P
 const styles = StyleSheet.create({
   label: { ...font.label, marginBottom: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
+  typeOptionsTamil: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
+  typeOptionTamil: { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: 8, borderRadius: 24, borderWidth: 1.5, borderColor: colors.borderStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  typeOptionTamilSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  typeOptionLabelTamil: { color: colors.textMuted, fontSize: 12, lineHeight: 16, fontWeight: '600', textAlign: 'center' },
+  typeOptionLabelTamilSelected: { color: colors.onPrimary },
   error: { color: colors.danger, fontSize: 15, fontWeight: '600', backgroundColor: colors.dangerSoft, padding: 12, borderRadius: radius.md, marginBottom: spacing.md },
 });

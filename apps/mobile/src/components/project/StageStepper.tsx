@@ -1,5 +1,6 @@
 import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font } from '../../theme';
 
@@ -16,6 +17,8 @@ export interface StageDept {
  * renders whatever departments the API returns, not a fixed eight.
  */
 export function StageStepper({ stages, currentId }: { stages: StageDept[]; currentId: string }) {
+  const { i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const scroll = useRef<ScrollViewInstance>(null);
   const currentIdx = stages.findIndex((s) => s._id === currentId);
 
@@ -51,7 +54,7 @@ export function StageStepper({ stages, currentId }: { stages: StageDept[]; curre
               </View>
               <View style={[styles.line, i === stages.length - 1 && styles.hidden, done && styles.lineOn]} />
             </View>
-            <Text style={[styles.name, current && styles.nameCurrent]} numberOfLines={2}>
+            <Text style={[styles.name, isTamil && styles.nameTamil, current && styles.nameCurrent]} numberOfLines={isTamil ? undefined : 2}>
               {stage.name}
             </Text>
           </View>
@@ -81,5 +84,6 @@ const styles = StyleSheet.create({
   num: { fontSize: 14, fontWeight: '800', color: colors.textSubtle },
   numCurrent: { color: colors.onPrimary },
   name: { ...font.caption, textAlign: 'center', marginTop: 6, paddingHorizontal: 2 },
+  nameTamil: { fontSize: 11, lineHeight: 16, flexShrink: 1 },
   nameCurrent: { color: colors.danger, fontWeight: '800', backgroundColor: colors.dangerSoft, borderRadius: 8, paddingVertical: 3, paddingHorizontal: 5 },
 });

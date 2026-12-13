@@ -1,4 +1,4 @@
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSelector } from 'react-redux';
@@ -44,7 +44,10 @@ const assigneeId = (t: TaskRow): string =>
       : '';
 
 export default function TasksScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { width } = useWindowDimensions();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
+  const compactTamilFilters = isTamil && width >= 320;
   const userId = useSelector((s: RootState) => s.auth.userId);
   const { can } = usePermissions();
   const { toast, show: showToast, hide: hideToast } = useToast();
@@ -181,11 +184,33 @@ export default function TasksScreen() {
                   </Pressable>
                 </View>
               ) : null}
-              <View style={styles.filters}>
-                <Chip label={`${t('tasks.open')} (${openCount})`} selected={filter === 'open'} onPress={() => setFilter('open')} />
-                <Chip label={`${t('tasks.done')} (${doneCount})`} selected={filter === 'done'} onPress={() => setFilter('done')} />
-                <Chip label={`${t('tasks.all')} (${scopedTasks.length})`} selected={filter === 'all'} onPress={() => setFilter('all')} />
-              </View>
+              {isTamil ? (
+                <View style={[styles.filtersTamilCompact, !compactTamilFilters && styles.filtersTamilStacked]}>
+                  {([
+                    { value: 'open' as const, label: `${t('tasks.open')} (${openCount})` },
+                    { value: 'done' as const, label: `${t('tasks.done')} (${doneCount})` },
+                    { value: 'all' as const, label: `${t('tasks.all')} (${scopedTasks.length})` },
+                  ]).map((option) => (
+                    <Pressable
+                      key={option.value}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: filter === option.value }}
+                      onPress={() => setFilter(option.value)}
+                      style={[styles.filterTamilButton, filter === option.value && styles.filterTamilButtonSelected]}
+                    >
+                      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={[styles.filterTamilLabel, filter === option.value && styles.filterTamilLabelSelected]}>
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : (
+                <View style={styles.filters}>
+                  <Chip label={`${t('tasks.open')} (${openCount})`} selected={filter === 'open'} onPress={() => setFilter('open')} />
+                  <Chip label={`${t('tasks.done')} (${doneCount})`} selected={filter === 'done'} onPress={() => setFilter('done')} />
+                  <Chip label={`${t('tasks.all')} (${scopedTasks.length})`} selected={filter === 'all'} onPress={() => setFilter('all')} />
+                </View>
+              )}
               <PendingPhotos />
             </View>
           }
@@ -207,6 +232,7 @@ export default function TasksScreen() {
             <TaskCard
               task={item}
               projectTitle={item.projectTitle}
+              fitTamilActions
               busy={actions.busyId === item._id}
               canEdit={canEdit}
               onStart={() => actions.setStatus(item._id, 'in_progress')}
@@ -253,5 +279,11 @@ const styles = StyleSheet.create({
   scopeText: { ...font.label, color: colors.textMuted, textAlign: 'center' },
   scopeTextSelected: { color: colors.onPrimary },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
+  filtersTamilCompact: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.sm },
+  filtersTamilStacked: { flexDirection: 'column' },
+  filterTamilButton: { flex: 1, minWidth: 0, minHeight: 38, paddingHorizontal: 6, borderRadius: 22, borderWidth: 1.5, borderColor: colors.borderStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  filterTamilButtonSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  filterTamilLabel: { color: colors.textMuted, fontSize: 12, lineHeight: 16, fontWeight: '700', textAlign: 'center' },
+  filterTamilLabelSelected: { color: colors.onPrimary },
   sectionTitle: { ...font.h3, marginTop: spacing.lg, marginBottom: spacing.sm },
 });

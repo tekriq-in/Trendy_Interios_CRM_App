@@ -44,6 +44,7 @@ function localDay(date: Date) {
 
 function CalendarPicker({ visible, value, onChange, onClose }: { visible: boolean; value: Date | null; onChange: (date: Date | null) => void; onClose: () => void }) {
   const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const today = localDay(new Date());
   const [month, setMonth] = useState(() => new Date((value ?? today).getFullYear(), (value ?? today).getMonth(), 1));
   useEffect(() => {
@@ -68,13 +69,13 @@ function CalendarPicker({ visible, value, onChange, onClose }: { visible: boolea
         <Pressable accessibilityRole="button" accessibilityLabel={t('tasks.previousMonth')} onPress={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))} style={styles.monthButton}>
           <Ionicons name="chevron-back" size={20} color={colors.text} />
         </Pressable>
-        <Text style={styles.monthTitle}>{monthLabel}</Text>
+        <Text style={[styles.monthTitle, isTamil && styles.monthTitleTamil]}>{monthLabel}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={t('tasks.nextMonth')} onPress={() => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))} style={styles.monthButton}>
           <Ionicons name="chevron-forward" size={20} color={colors.text} />
         </Pressable>
       </View>
       <View style={styles.calendarGrid}>
-        {weekdays.map((day, index) => <Text key={`weekday-${index}`} style={styles.weekday}>{day}</Text>)}
+        {weekdays.map((day, index) => <Text key={`weekday-${index}`} style={[styles.weekday, isTamil && styles.weekdayTamil]}>{day}</Text>)}
         {cells.map((date, index) => {
           if (!date) return <View key={`blank-${index}`} style={styles.dayCell} />;
           const selected = !!value && localDay(value).getTime() === date.getTime();
@@ -95,7 +96,7 @@ function CalendarPicker({ visible, value, onChange, onClose }: { visible: boolea
         })}
       </View>
       <View style={styles.dateActions}>
-        {value ? <Chip label={t('tasks.clearDate')} onPress={() => { onChange(null); onClose(); }} /> : <Text style={styles.selectedDate}>{t('tasks.noDateSelected')}</Text>}
+        {value ? <Chip label={t('tasks.clearDate')} onPress={() => { onChange(null); onClose(); }} /> : <Text style={[styles.selectedDate, isTamil && styles.tamilSupportingText]}>{t('tasks.noDateSelected')}</Text>}
         <Chip label={t('common.cancel')} onPress={onClose} />
       </View>
     </View>
@@ -107,6 +108,7 @@ function CalendarPicker({ visible, value, onChange, onClose }: { visible: boolea
 /** Create a task. Admins choose its project, department, employee and calendar date. */
 export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignToOthers = false, onCreated }: Props) {
   const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const [projectId, setProjectId] = useState('');
   const [title, setTitle] = useState('');
   const [dueDateValue, setDueDateValue] = useState<Date | null>(null);
@@ -212,7 +214,7 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
   return (
     <Sheet visible={visible} title={t('tasks.add')} onClose={onClose} scrollViewStyle={styles.formScroll}>
       <TextField compact label={t('tasks.taskTitle')} value={title} onChangeText={setTitle} maxLength={200} />
-      <Text style={styles.label}>{t('tasks.project')}</Text>
+      <Text style={[styles.label, isTamil && styles.labelTamil]}>{t('tasks.project')}</Text>
       {assignmentMode ? (
         <Dropdown
           value={project?.title ?? ''}
@@ -222,7 +224,7 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
           onPress={() => setDropdown(dropdown === 'project' ? null : 'project')}
         >
           {projects.map((p) => <DropdownOption key={p._id} label={p.title} selected={projectId === p._id} onPress={() => selectProject(p._id)} />)}
-          {projects.length === 0 ? <Text style={styles.emptyOption}>{t('tasks.noProjects')}</Text> : null}
+          {projects.length === 0 ? <Text style={[styles.emptyOption, isTamil && styles.tamilSupportingText]}>{t('tasks.noProjects')}</Text> : null}
         </Dropdown>
       ) : (
         <View style={styles.chips}>{projects.map((p) => <Chip key={p._id} label={p.title} selected={projectId === p._id} onPress={() => setProjectId(p._id)} />)}</View>
@@ -230,8 +232,8 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
 
       {assignmentMode ? (
         <>
-          {canAssignToOthers ? <Pressable accessibilityRole="button" onPress={() => { setAssignmentMode(false); setDepartmentId(''); setAssignedToId(''); setEmployees([]); setDropdown(null); }} style={styles.assignmentLink}><Ionicons name="arrow-back" size={17} color={colors.primary} /><Text style={styles.assignmentLinkText}>{t('tasks.myTaskMode')}</Text></Pressable> : null}
-          <Text style={styles.label}>{t('tasks.department')}</Text>
+          {canAssignToOthers ? <Pressable accessibilityRole="button" onPress={() => { setAssignmentMode(false); setDepartmentId(''); setAssignedToId(''); setEmployees([]); setDropdown(null); }} style={[styles.assignmentLink, isTamil && styles.assignmentLinkTamil]}><Ionicons name="arrow-back" size={17} color={colors.primary} /><Text style={[styles.assignmentLinkText, isTamil && styles.assignmentLinkTextTamil]}>{t('tasks.myTaskMode')}</Text></Pressable> : null}
+          <Text style={[styles.label, isTamil && styles.labelTamil]}>{t('tasks.department')}</Text>
           <Dropdown
             value={department?.name ?? ''}
             placeholder={!projectId ? t('tasks.chooseProjectFirst') : projectDepartments.length ? t('tasks.selectDepartment') : t('tasks.noDepartmentsForProject')}
@@ -242,7 +244,7 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
           >
             {projectDepartments.map((d) => <DropdownOption key={d._id} label={d.name} selected={departmentId === d._id} onPress={() => { setDepartmentId(d._id); setDropdown(null); setError(''); }} />)}
           </Dropdown>
-          <Text style={styles.label}>{t('tasks.assignedTo')}</Text>
+          <Text style={[styles.label, isTamil && styles.labelTamil]}>{t('tasks.assignedTo')}</Text>
           <Dropdown
             value={employee?.name ?? ''}
             placeholder={!departmentId ? t('tasks.chooseDepartmentFirst') : loadingEmployees ? t('common.loading') : t('tasks.selectEmployee')}
@@ -252,24 +254,24 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
             onPress={() => setDropdown(dropdown === 'employee' ? null : 'employee')}
           >
             {employees.map((e) => <DropdownOption key={e._id} label={e.name} selected={assignedToId === e._id} onPress={() => { setAssignedToId(e._id); setDropdown(null); setError(''); }} />)}
-            {departmentId && !loadingEmployees && employees.length === 0 ? <Text style={styles.emptyOption}>{t('tasks.noEmployees')}</Text> : null}
+            {departmentId && !loadingEmployees && employees.length === 0 ? <Text style={[styles.emptyOption, isTamil && styles.tamilSupportingText]}>{t('tasks.noEmployees')}</Text> : null}
           </Dropdown>
         </>
       ) : null}
 
-      {!assignmentMode && canAssignToOthers ? <Pressable accessibilityRole="button" onPress={() => { setAssignmentMode(true); setError(''); }} style={styles.assignmentLink}><Ionicons name="person-add-outline" size={17} color={colors.primary} /><Text style={styles.assignmentLinkText}>{t('tasks.assignToEmployee')}</Text></Pressable> : null}
+      {!assignmentMode && canAssignToOthers ? <Pressable accessibilityRole="button" onPress={() => { setAssignmentMode(true); setError(''); }} style={[styles.assignmentLink, isTamil && styles.assignmentLinkTamil]}><Ionicons name="person-add-outline" size={17} color={colors.primary} /><Text style={[styles.assignmentLinkText, isTamil && styles.assignmentLinkTextTamil]}>{t('tasks.assignToEmployee')}</Text></Pressable> : null}
 
-      <Text style={styles.label}>{t('tasks.dueDate')}</Text>
+      <Text style={[styles.label, isTamil && styles.labelTamil]}>{t('tasks.dueDate')}</Text>
       <View style={styles.dateInputRow}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('tasks.selectDueDate')} onPress={() => setDatePickerVisible(true)} style={styles.dateInput}>
           <Ionicons name="calendar-outline" size={19} color={colors.textSubtle} />
-          <Text numberOfLines={1} style={[styles.dateInputText, !dueDateValue && styles.placeholder]}>{dueDateValue ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(dueDateValue) : t('tasks.selectDueDate')}</Text>
+          <Text numberOfLines={isTamil ? undefined : 1} style={[styles.dateInputText, isTamil && styles.dropdownTextTamil, !dueDateValue && styles.placeholder]}>{dueDateValue ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(dueDateValue) : t('tasks.selectDueDate')}</Text>
         </Pressable>
         {dueDateValue ? <Pressable accessibilityRole="button" accessibilityLabel={t('tasks.clearDate')} onPress={() => setDueDateValue(null)} style={styles.clearDate}><Ionicons name="close-circle" size={21} color={colors.textSubtle} /></Pressable> : null}
       </View>
       <CalendarPicker visible={datePickerVisible} value={dueDateValue} onChange={setDueDateValue} onClose={() => setDatePickerVisible(false)} />
 
-      {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
+      {error ? <Text style={[styles.error, isTamil && styles.tamilSupportingText]} accessibilityLiveRegion="polite">{error}</Text> : null}
       <Button label={t('tasks.create')} icon="add" onPress={save} loading={saving} />
     </Sheet>
   );
@@ -278,10 +280,12 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
 function Dropdown({ value, placeholder, expanded, loading, disabled = false, onPress, children }: {
   value: string; placeholder: string; expanded: boolean; loading: boolean; disabled?: boolean; onPress: () => void; children: ReactNode;
 }) {
+  const { i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   return (
     <View style={styles.dropdownWrap}>
       <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled, expanded }} style={[styles.dropdown, disabled && styles.dropdownDisabled]}>
-        <Text numberOfLines={1} style={[styles.dropdownText, !value && styles.placeholder]}>{loading ? '…' : value || placeholder}</Text>
+        <Text numberOfLines={isTamil ? undefined : 1} style={[styles.dropdownText, isTamil && styles.dropdownTextTamil, !value && styles.placeholder]}>{loading ? '…' : value || placeholder}</Text>
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color={colors.textSubtle} />
       </Pressable>
       {expanded ? <View style={styles.options}>{children}</View> : null}
@@ -301,11 +305,13 @@ function DropdownOption({ label, selected, onPress }: { label: string; selected:
 const styles = StyleSheet.create({
   formScroll: { flexShrink: 1 },
   label: { ...font.label, marginBottom: spacing.xs },
+  labelTamil: { fontSize: 13, lineHeight: 19 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   dropdownWrap: { marginBottom: spacing.md },
   dropdown: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: spacing.md, borderWidth: 1.5, borderColor: colors.borderStrong, borderRadius: radius.md, backgroundColor: colors.surface },
   dropdownDisabled: { backgroundColor: colors.surfaceMuted, opacity: 0.75 },
   dropdownText: { ...font.body, flex: 1 },
+  dropdownTextTamil: { fontSize: 14, lineHeight: 20, flexShrink: 1 },
   placeholder: { color: colors.textSubtle },
   options: { marginTop: spacing.xs, maxHeight: 190, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surface },
   option: { minHeight: size.minTap, paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
@@ -314,7 +320,9 @@ const styles = StyleSheet.create({
   selectedOptionText: { color: colors.primary, fontWeight: '700' },
   emptyOption: { ...font.caption, padding: spacing.md, textAlign: 'center' },
   assignmentLink: { minHeight: 40, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.xs, marginBottom: spacing.md },
+  assignmentLinkTamil: { alignSelf: 'stretch', minWidth: 0 },
   assignmentLinkText: { ...font.label, color: colors.primary },
+  assignmentLinkTextTamil: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 19 },
   dateInputRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   dateInput: { minHeight: 44, flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, borderWidth: 1.5, borderColor: colors.borderStrong, borderRadius: radius.md, backgroundColor: colors.surface },
   dateInputText: { ...font.body, flex: 1 },
@@ -334,5 +342,8 @@ const styles = StyleSheet.create({
   pastDayText: { color: colors.textSubtle },
   dateActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginTop: spacing.sm },
   selectedDate: { ...font.caption, color: colors.text },
+  tamilSupportingText: { fontSize: 12, lineHeight: 18 },
+  monthTitleTamil: { fontSize: 14, lineHeight: 20, flex: 1, textAlign: 'center' },
+  weekdayTamil: { fontSize: 10, lineHeight: 14 },
   error: { color: colors.danger, fontSize: 15, fontWeight: '600', backgroundColor: colors.dangerSoft, padding: 12, borderRadius: radius.md, marginBottom: spacing.md },
 });

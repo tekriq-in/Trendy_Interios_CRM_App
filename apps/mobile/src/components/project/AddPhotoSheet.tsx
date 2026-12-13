@@ -18,7 +18,8 @@ function extensionOf(fileName: string, mimeType: string): string {
 }
 
 export function AddPhotoSheet({ visible, onClose, onUpload }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [fileName, setFileName] = useState('');
   const [extension, setExtension] = useState('.jpg');
@@ -75,10 +76,10 @@ export function AddPhotoSheet({ visible, onClose, onUpload }: Props) {
   return (
     <Sheet visible={visible} title={t('project.addPhoto')} onClose={onClose}>
       {!photo ? (
-        <View style={styles.choices}>
-          <Text style={font.body}>{t('project.choosePhotoSource')}</Text>
-          <Button label={t('project.takePhoto')} icon="camera-outline" loading={picking} onPress={() => void choose('camera')} />
-          <Button label={t('project.chooseFromGallery')} icon="images-outline" variant="secondary" loading={picking} onPress={() => void choose('library')} />
+        <View style={[styles.choices, isTamil && styles.choicesTamil]}>
+          <Text style={[font.body, isTamil && styles.photoPromptTamil]}>{t('project.choosePhotoSource')}</Text>
+          <Button label={t('project.takePhoto')} icon="camera-outline" loading={picking} onPress={() => void choose('camera')} dense={isTamil} compact={isTamil} fitTamilLabel={isTamil} labelStyle={isTamil ? styles.choiceLabelTamil : undefined} />
+          <Button label={t('project.chooseFromGallery')} icon="images-outline" variant="secondary" loading={picking} onPress={() => void choose('library')} dense={isTamil} compact={isTamil} fitTamilLabel={isTamil} labelStyle={isTamil ? styles.choiceLabelTamil : undefined} />
         </View>
       ) : (
         <View>
@@ -115,6 +116,9 @@ export function AddPhotoSheet({ visible, onClose, onUpload }: Props) {
 
 const styles = StyleSheet.create({
   choices: { gap: spacing.md, paddingBottom: spacing.lg },
+  choicesTamil: { gap: spacing.sm, paddingBottom: spacing.md },
+  photoPromptTamil: { fontSize: 14, lineHeight: 20, marginBottom: spacing.xs },
+  choiceLabelTamil: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
   preview: { width: '100%', height: 190, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, marginBottom: spacing.lg },
   actions: { gap: spacing.sm, paddingBottom: spacing.lg },
   error: { ...font.caption, color: colors.danger, marginBottom: spacing.sm },

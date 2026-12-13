@@ -30,7 +30,8 @@ interface Props {
  * The camera is the main path because the worker is standing at the finished work.
  */
 export function RaiseHandoverSheet({ visible, onClose, projectId, from, to, onRaised }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.language.startsWith('ta');
   const dispatch = useDispatch();
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [notes, setNotes] = useState('');
@@ -125,12 +126,12 @@ export function RaiseHandoverSheet({ visible, onClose, projectId, from, to, onRa
       <View style={styles.route}>
         <View style={styles.pill}>
           <Text style={styles.pillLabel}>{t('handover.from')}</Text>
-          <Text style={styles.pillName} numberOfLines={2}>{from.name}</Text>
+          <Text style={[styles.pillName, isTamil && styles.pillNameTamil]} numberOfLines={isTamil ? undefined : 2}>{from.name}</Text>
         </View>
         <Ionicons name="arrow-forward" size={22} color={colors.textSubtle} />
         <View style={[styles.pill, styles.pillTo]}>
           <Text style={[styles.pillLabel, { color: colors.primary }]}>{t('handover.to')}</Text>
-          <Text style={[styles.pillName, { color: colors.primary }]} numberOfLines={2}>{to.name}</Text>
+          <Text style={[styles.pillName, isTamil && styles.pillNameTamil, { color: colors.primary }]} numberOfLines={isTamil ? undefined : 2}>{to.name}</Text>
         </View>
       </View>
 
@@ -189,6 +190,7 @@ const styles = StyleSheet.create({
   pillTo: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   pillLabel: { fontSize: 11, fontWeight: '800', color: colors.textSubtle, letterSpacing: 0.8, textTransform: 'uppercase' },
   pillName: { ...font.bodyStrong, marginTop: 2 },
+  pillNameTamil: { fontSize: 13, lineHeight: 19 },
   heading: { ...font.h3 },
   help: { ...font.caption, marginTop: 2, marginBottom: spacing.md },
   thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },

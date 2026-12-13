@@ -31,6 +31,7 @@ const STATUS_KEY: Record<string, string> = {
 
 export default function BlockersScreen() {
   const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const { can } = usePermissions();
   const { toast, show: showToast, hide: hideToast } = useToast();
 
@@ -144,15 +145,16 @@ export default function BlockersScreen() {
           ListEmptyComponent={<EmptyState icon="checkmark-circle-outline" title={t('blockers.empty')} message={t('blockers.emptyMessage')} />}
           renderItem={({ item }) => (
             <Card style={styles.card}>
-              {item.project?.title ? <Text style={styles.project} numberOfLines={1}>{item.project.title}</Text> : null}
-              <View style={styles.top}>
-                <Text style={styles.title}>{item.title}</Text>
+              {item.project?.title ? <Text style={[styles.project, isTamil && styles.projectTamil]} numberOfLines={isTamil ? undefined : 1}>{item.project.title}</Text> : null}
+              <View style={[styles.top, isTamil && styles.topTamil]}>
+                <Text style={[styles.title, isTamil && styles.titleTamil]}>{item.title}</Text>
+                {isTamil ? <Badge label={item.type === 'client_side' ? t('blocker.clientSide') : t('blocker.internal')} tone={item.type === 'client_side' ? 'info' : 'neutral'} /> : null}
               </View>
               <View style={styles.badges}>
                 <Badge label={t(STATUS_KEY[item.status] ?? 'blockers.statusOpen')} tone={STATUS_TONE[item.status] ?? 'neutral'} />
-                <Badge label={item.type === 'client_side' ? t('blocker.clientSide') : t('blocker.internal')} tone={item.type === 'client_side' ? 'info' : 'neutral'} />
+                {!isTamil ? <Badge label={item.type === 'client_side' ? t('blocker.clientSide') : t('blocker.internal')} tone={item.type === 'client_side' ? 'info' : 'neutral'} /> : null}
               </View>
-              {item.description ? <Text style={styles.desc} numberOfLines={3}>{item.description}</Text> : null}
+              {item.description ? <Text style={[styles.desc, isTamil && styles.descTamil]} numberOfLines={isTamil ? undefined : 3}>{item.description}</Text> : null}
               <Text style={styles.meta}>
                 {[item.raisedBy?.name ? t('blockers.raisedBy', { name: item.raisedBy.name }) : null, fmt(item.createdAt)].filter(Boolean).join('  ·  ')}
               </Text>
@@ -196,10 +198,14 @@ const styles = StyleSheet.create({
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   card: { marginBottom: spacing.md },
   project: { color: colors.primary, fontSize: 13, fontWeight: '800', marginBottom: 6 },
+  projectTamil: { fontSize: 12, lineHeight: 18 },
   top: { flexDirection: 'row' },
+  topTamil: { alignItems: 'flex-start', gap: spacing.sm },
   title: { ...font.h3, flex: 1 },
+  titleTamil: { fontSize: 15, lineHeight: 21 },
   badges: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   desc: { ...font.body, color: colors.textMuted, marginTop: spacing.sm },
+  descTamil: { fontSize: 14, lineHeight: 20 },
   meta: { ...font.caption, marginTop: spacing.sm },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 });

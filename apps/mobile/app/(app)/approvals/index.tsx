@@ -44,7 +44,8 @@ function projectName(project: ApprovalRow['project']): string | undefined {
 export default function ApprovalsScreen() {
   const { can } = usePermissions();
   const canDecide = can(PERMISSIONS.APPROVALS_DECIDE);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const { toast, show: showToast, hide: hideToast } = useToast();
   const [approvals, setApprovals] = useState<ApprovalRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -157,18 +158,18 @@ export default function ApprovalsScreen() {
               {pending.map((item) => (
                 <Card key={item._id} style={styles.card}>
                   {projectName(item.project) ? <Text style={styles.project}>{projectName(item.project)}</Text> : null}
-                  <Text style={font.h3}>{t(APPROVAL_KIND_KEYS[item.kind] ?? 'approvals.kinds.other')}</Text>
+                  <Text style={[font.h3, isTamil && styles.tamilHeading]}>{t(APPROVAL_KIND_KEYS[item.kind] ?? 'approvals.kinds.other')}</Text>
                   {personName(item.requestedBy)
-                    ? <Text style={styles.meta}>{t('approvals.requestedBy', { name: personName(item.requestedBy) })}</Text>
+                    ? <Text style={[styles.meta, isTamil && styles.tamilText]}>{t('approvals.requestedBy', { name: personName(item.requestedBy) })}</Text>
                     : null}
-                  {item.rawNotes ? <Text style={styles.body}>{item.rawNotes}</Text> : null}
-                  {item.generatedMessage ? <Text style={styles.message}>{item.generatedMessage}</Text> : null}
+                  {item.rawNotes ? <Text style={[styles.body, isTamil && styles.tamilText]}>{item.rawNotes}</Text> : null}
+                  {item.generatedMessage ? <Text style={[styles.message, isTamil && styles.tamilText]}>{item.generatedMessage}</Text> : null}
                   {typeof item.linkedDocument === 'object' && item.linkedDocument?.fileName
-                    ? <Text style={styles.meta}>{t('approvals.document', { fileName: item.linkedDocument.fileName })}</Text>
+                    ? <Text style={[styles.meta, isTamil && styles.tamilText]}>{t('approvals.document', { fileName: item.linkedDocument.fileName })}</Text>
                     : null}
-                  <View style={styles.actions}>
-                    <View style={styles.action}><Button label={t('approvals.reject')} variant="secondary" disabled={busyId === item._id} onPress={() => openReject(item)} /></View>
-                    <View style={styles.action}><Button label={t('approvals.approve')} icon="checkmark" loading={busyId === item._id} onPress={() => void decide(item, 'approve')} /></View>
+                  <View style={[styles.actions, isTamil && styles.actionsTamil]}>
+                    <View style={[styles.action, isTamil && styles.actionTamil]}><Button label={t('approvals.reject')} variant="secondary" disabled={busyId === item._id} onPress={() => openReject(item)} /></View>
+                    <View style={[styles.action, isTamil && styles.actionTamil]}><Button label={t('approvals.approve')} icon="checkmark" loading={busyId === item._id} onPress={() => void decide(item, 'approve')} /></View>
                   </View>
                 </Card>
               ))}
@@ -181,16 +182,16 @@ export default function ApprovalsScreen() {
               {decided.map((item) => (
                 <Card key={item._id} style={styles.card}>
                   {projectName(item.project) ? <Text style={styles.project}>{projectName(item.project)}</Text> : null}
-                  <View style={styles.statusRow}>
-                    <Text style={font.h3}>{t(APPROVAL_KIND_KEYS[item.kind] ?? 'approvals.kinds.other')}</Text>
-                    <Text style={[styles.status, item.status === 'rejected' && styles.rejected]}>
+                  <View style={[styles.statusRow, isTamil && styles.statusColumn]}>
+                    <Text style={[font.h3, isTamil && styles.tamilHeading]}>{t(APPROVAL_KIND_KEYS[item.kind] ?? 'approvals.kinds.other')}</Text>
+                    <Text style={[styles.status, isTamil && styles.tamilStatus, item.status === 'rejected' && styles.rejected]}>
                       {t(`approvals.status.${item.status}`)}
                     </Text>
                   </View>
                   {personName(item.requestedBy)
-                    ? <Text style={styles.meta}>{t('approvals.requestedBy', { name: personName(item.requestedBy) })}</Text>
+                    ? <Text style={[styles.meta, isTamil && styles.tamilText]}>{t('approvals.requestedBy', { name: personName(item.requestedBy) })}</Text>
                     : null}
-                  {item.rejectionReason ? <Text style={styles.body}>{item.rejectionReason}</Text> : null}
+                  {item.rejectionReason ? <Text style={[styles.body, isTamil && styles.tamilText]}>{item.rejectionReason}</Text> : null}
                 </Card>
               ))}
             </>
@@ -211,7 +212,7 @@ export default function ApprovalsScreen() {
           editable={busyId === null}
           placeholder={t('approvals.rejectReasonPlaceholder')}
         />
-        <View style={styles.rejectActions}>
+        <View style={[styles.rejectActions, isTamil && styles.rejectActionsTamil]}>
           <Button label={t('common.cancel')} variant="secondary" disabled={busyId !== null} onPress={() => setRejecting(null)} />
           <Button label={t('approvals.rejectAction')} variant="danger" loading={rejecting !== null && busyId === rejecting._id} onPress={() => void submitReject()} />
         </View>
@@ -231,9 +232,16 @@ const styles = StyleSheet.create({
   body: { ...font.body, marginTop: spacing.xs },
   message: { ...font.body, backgroundColor: colors.surfaceMuted, padding: spacing.md, borderRadius: 8 },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  actionsTamil: { flexDirection: 'column' },
   action: { flex: 1 },
+  actionTamil: { flex: 0, alignSelf: 'stretch' },
   statusRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  statusColumn: { flexDirection: 'column', alignItems: 'flex-start', gap: spacing.xs },
   status: { color: colors.success, fontWeight: '800', textTransform: 'capitalize' },
   rejected: { color: colors.danger },
+  tamilHeading: { fontSize: 15, lineHeight: 23, flexShrink: 1 },
+  tamilStatus: { fontSize: 14, lineHeight: 21 },
+  tamilText: { fontSize: 15, lineHeight: 23, alignSelf: 'stretch', flexShrink: 1 },
   rejectActions: { gap: spacing.sm, paddingBottom: spacing.lg },
+  rejectActionsTamil: { flexDirection: 'column' },
 });

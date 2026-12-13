@@ -36,22 +36,23 @@ interface HandoverItemProps {
  * the handover is in the matching state.
  */
 export function HandoverItem({ handover, canConfirm, canAccept, busy = false, showProject = false, onConfirm, onAccept, onReject }: HandoverItemProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.resolvedLanguage?.startsWith('ta') ?? i18n.language.startsWith('ta');
   const proofs = handover.proofFiles?.length ?? 0;
 
   return (
     <Card style={styles.card}>
       {showProject && handover.project?.title ? (
-        <Text style={styles.project} numberOfLines={1}>
+        <Text style={[styles.project, isTamil && styles.projectTamil]} numberOfLines={isTamil ? undefined : 1}>
           {handover.project.title}
         </Text>
       ) : null}
       <View style={styles.route}>
-        <Text style={styles.dept} numberOfLines={1}>
+        <Text style={[styles.dept, isTamil && styles.deptTamil]} numberOfLines={isTamil ? undefined : 1}>
           {handover.fromDepartment?.name ?? '?'}
         </Text>
         <Ionicons name="arrow-forward" size={18} color={colors.textSubtle} />
-        <Text style={styles.dept} numberOfLines={1}>
+        <Text style={[styles.dept, isTamil && styles.deptTamil]} numberOfLines={isTamil ? undefined : 1}>
           {handover.toDepartment?.name ?? '?'}
         </Text>
       </View>
@@ -94,8 +95,10 @@ export function HandoverItem({ handover, canConfirm, canAccept, busy = false, sh
 const styles = StyleSheet.create({
   card: { marginBottom: spacing.md },
   project: { color: colors.primary, fontSize: 13, fontWeight: '800', marginBottom: 6 },
+  projectTamil: { fontSize: 12, lineHeight: 18 },
   route: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   dept: { ...font.h3, flexShrink: 1 },
+  deptTamil: { fontSize: 14, lineHeight: 20, minWidth: 0 },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm },
   proof: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   meta: { ...font.caption, marginTop: spacing.sm },

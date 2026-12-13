@@ -19,7 +19,8 @@ interface ProofPhoto {
 }
 
 export function PendingPhotos({ projectId }: { projectId?: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isTamil = i18n.language.startsWith('ta');
   const queue = useSelector((state: RootState) => state.offlineQueue.queue);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
@@ -68,7 +69,7 @@ export function PendingPhotos({ projectId }: { projectId?: string }) {
         <Card key={`${photo.queueId}-${photo.uri}-${index}`} style={styles.card}>
           <Image source={{ uri: photo.uri }} style={styles.thumbnail} resizeMode="cover" />
           <View style={styles.info}>
-            {photo.fileName ? <Text style={font.bodyStrong} numberOfLines={1}>{photo.fileName}</Text> : null}
+            {photo.fileName ? <Text style={[font.bodyStrong, isTamil && styles.fileNameTamil]} numberOfLines={isTamil ? undefined : 1}>{photo.fileName}</Text> : null}
             <Text style={styles.pending} accessibilityRole="text">{t('common.waitingToUpload')}</Text>
             <View style={styles.button}>
               <Button
@@ -92,6 +93,7 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm },
   thumbnail: { width: 72, height: 72, borderRadius: radius.md, backgroundColor: colors.surfaceMuted },
   info: { flex: 1, gap: spacing.xs },
+  fileNameTamil: { fontSize: 13, lineHeight: 19 },
   pending: { ...font.caption, color: colors.warning, fontWeight: '700' },
   button: { alignSelf: 'flex-start', marginTop: spacing.xs },
 });

@@ -38,6 +38,14 @@ const en = {
       tasks: 'Tasks',
       chat: 'Chat',
       profile: 'Profile',
+      tabLabels: {
+        home: 'Home',
+        projects: 'Projects',
+        tasks: 'Tasks',
+        approvals: 'Approvals',
+        chat: 'Chat',
+        profile: 'Profile',
+      },
     },
     login: {
       welcome: 'Welcome back',
@@ -69,6 +77,7 @@ const en = {
       handovers: 'Handovers',
       quickActions: 'Quick actions',
       viewAll: 'View all',
+      viewAllShort: 'All',
       nothingToday: 'You are all caught up.',
     },
     projects: {
@@ -414,6 +423,14 @@ const ta = {
       tasks: 'பணிகள்',
       chat: 'அரட்டை',
       profile: 'சுயவிவரம்',
+      tabLabels: {
+        home: 'முகப்பு',
+        projects: 'திட்டம்',
+        tasks: 'பணி',
+        approvals: 'ஒப்புதல்',
+        chat: 'அரட்டை',
+        profile: 'கணக்கு',
+      },
     },
     login: {
       welcome: 'மீண்டும் வருக',
@@ -445,6 +462,7 @@ const ta = {
       handovers: 'ஒப்படைப்புகள்',
       quickActions: 'விரைவு செயல்கள்',
       viewAll: 'அனைத்தும் காண்க',
+      viewAllShort: 'அனைத்தும்',
       nothingToday: 'எல்லாம் முடிந்துவிட்டது.',
     },
     projects: {

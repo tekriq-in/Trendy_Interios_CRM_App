@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { TasksService } from './tasks.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
@@ -18,6 +18,16 @@ export class TasksController {
     @CurrentUser() user: { _id: string; rolePermissions: string[] },
   ) {
     return this.service.findByProject(projectId, user);
+  }
+
+  @Get('projects/:projectId/task-assignees')
+  @RequirePermissions(PERMISSIONS.TASKS_CREATE)
+  findTaskAssignees(
+    @Param('projectId') projectId: string,
+    @Query('departmentId') departmentId: string,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+  ) {
+    return this.service.findTaskAssignees(projectId, departmentId, actor);
   }
 
   @Post('projects/:projectId/tasks')

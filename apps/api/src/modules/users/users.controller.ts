@@ -32,7 +32,7 @@ export class UsersController {
   @Get('for-chat')
   findForChat() {
     return this.usersService.findAll({ isActive: true }).then((users) =>
-      users.map((u) => ({ _id: u._id, name: u.name, email: u.email })),
+      users.map((u) => ({ _id: u._id, name: u.name, email: u.email, department: u.department ?? null })),
     );
   }
 

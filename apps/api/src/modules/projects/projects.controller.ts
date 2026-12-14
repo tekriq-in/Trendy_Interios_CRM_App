@@ -51,6 +51,15 @@ export class ProjectsController {
     return this.service.update(id, dto, actor._id, actor.rolePermissions);
   }
 
+  @Delete(':id')
+  @RequirePermissions(PERMISSIONS.PROJECTS_EDIT, PERMISSIONS.PROJECTS_READ_ALL)
+  delete(
+    @Param('id') id: string,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+  ) {
+    return this.service.deleteProject(id, actor);
+  }
+
   @Post(':id/advance-stage')
   @RequirePermissions(PERMISSIONS.PROJECTS_ADVANCE_STAGE)
   advanceStage(

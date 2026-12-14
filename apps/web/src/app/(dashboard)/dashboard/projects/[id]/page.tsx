@@ -16,7 +16,13 @@ import { ShadeCardSection } from '@/components/projects/ShadeCardSection';
 import { PurchaseItemsSection } from '@/components/projects/PurchaseItemsSection';
 
 interface Dept { _id: string; name: string; order: number; }
-interface TeamMember { _id: string; name: string; email: string; }
+interface TeamMember {
+  _id: string;
+  name: string;
+  email: string;
+  department?: { _id: string; name?: string } | string | null;
+}
+interface TaskAssignee { _id: string; name: string; email: string; }
 interface StageHistory { stage: string | Dept; enteredAt: string; completedAt?: string; }
 interface Project {
   _id: string; title: string; status: string; progressPct: number;
@@ -128,6 +134,14 @@ export default function ProjectDetailPage({ params }: Props) {
     queryFn: () => apiClient.get('/users/for-chat').then((r) => r.data),
   });
 
+  const { data: taskAssignees = [], isLoading: taskAssigneesLoading } = useQuery<TaskAssignee[]>({
+    queryKey: ['task-assignees', id, taskForm.departmentId],
+    enabled: showTaskModal && Boolean(taskForm.departmentId),
+    queryFn: () => apiClient
+      .get(`/projects/${id}/task-assignees`, { params: { departmentId: taskForm.departmentId } })
+      .then((r) => r.data),
+  });
+
   const { data: projectFull } = useQuery<{ additionalWork?: AdditionalWork[] }>({
     queryKey: ['project-full', id],
     queryFn: () => apiClient.get(`/projects/${id}`).then((r) => r.data),
@@ -207,6 +221,7 @@ export default function ProjectDetailPage({ params }: Props) {
       apiClient.patch(`/projects/${id}`, { assignedTeamIds: teamIds }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['project', id] });
+      qc.invalidateQueries({ queryKey: ['task-assignees', id] });
       toast('success', 'Team updated.');
     },
     onError: () => toast('error', 'Failed to update team.'),
@@ -790,7 +805,7 @@ export default function ProjectDetailPage({ params }: Props) {
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">Department *</label>
                   <select
                     value={taskForm.departmentId}
-                    onChange={e => setTaskForm(p => ({ ...p, departmentId: e.target.value }))}
+                    onChange={e => setTaskForm(p => ({ ...p, departmentId: e.target.value, assignedToId: '' }))}
                     className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="">Select…</option>
@@ -802,10 +817,19 @@ export default function ProjectDetailPage({ params }: Props) {
                   <select
                     value={taskForm.assignedToId}
                     onChange={e => setTaskForm(p => ({ ...p, assignedToId: e.target.value }))}
+                    disabled={!taskForm.departmentId || taskAssigneesLoading || taskAssignees.length === 0}
                     className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="">Select…</option>
-                    {allUsers.map(m => <option key={m._id} value={m._id}>{m.name}</option>)}
+                    <option value="">
+                      {!taskForm.departmentId
+                        ? 'Choose a department first'
+                        : taskAssigneesLoading
+                          ? 'Loading employees…'
+                          : taskAssignees.length === 0
+                            ? 'No employees available in this department for this project.'
+                            : 'Select…'}
+                    </option>
+                    {taskAssignees.map((m) => <option key={m._id} value={m._id}>{m.name}</option>)}
                   </select>
                 </div>
               </div>
@@ -895,16 +919,24 @@ export default function ProjectDetailPage({ params }: Props) {
             <div className="overflow-y-auto flex-1 px-6 py-4 space-y-1.5">
               {allUsers.map((u) => {
                 const isIn = teamIds.has(u._id);
+                const departmentName = typeof u.department === 'object' && u.department
+                  ? u.department.name
+                  : typeof u.department === 'string'
+                    ? departments.find((department) => department._id === u.department)?.name
+                    : undefined;
                 return (
                   <label key={u._id} className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border cursor-pointer transition-colors ${isIn ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'}`}>
                     <input type="checkbox" checked={isIn} onChange={() => toggleTeamMember(u._id)} className="w-4 h-4 accent-indigo-600" />
                     <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 text-xs font-bold shrink-0">
                       {u.name.charAt(0).toUpperCase()}
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-slate-800">{u.name}</div>
-                      <div className="text-xs text-slate-400">{u.email}</div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium text-slate-800 [overflow-wrap:anywhere]">{u.email}</div>
+                      <div className="truncate text-xs text-slate-400">{u.name}</div>
                     </div>
+                    <span className="ml-2 max-w-28 shrink-0 whitespace-normal break-words rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-right text-[11px] font-medium leading-4 text-slate-600">
+                      {departmentName || 'Not Assigned'}
+                    </span>
                   </label>
                 );
               })}

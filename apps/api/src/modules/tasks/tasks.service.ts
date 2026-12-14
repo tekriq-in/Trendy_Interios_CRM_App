@@ -6,15 +6,47 @@ import { Task, TaskDocument } from './schemas/task.schema';
 import { ActivityLogService } from '../activity-log/activity-log.service';
 import { PERMISSIONS } from '@ti/shared';
 import { ProjectAccessService } from '../../common/access/project-access.service';
+import { Project, ProjectDocument } from '../projects/schemas/project.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
 
 @Injectable()
 export class TasksService {
   constructor(
     @InjectModel(Task.name) private taskModel: Model<TaskDocument>,
+    @InjectModel(Project.name) private projectModel: Model<ProjectDocument>,
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
     private activityLog: ActivityLogService,
     private eventEmitter: EventEmitter2,
     private access: ProjectAccessService,
   ) {}
+
+  async findTaskAssignees(
+    projectId: string,
+    departmentId: string,
+    actor: { _id: string; rolePermissions: string[] },
+  ) {
+    if (!Types.ObjectId.isValid(projectId)) throw new NotFoundException('project.not_found');
+    if (!Types.ObjectId.isValid(departmentId)) throw new BadRequestException('task.department_invalid');
+
+    // Apply the same project visibility rule as ProjectAccessService while
+    // retrieving the assignment list in this query.
+    const projectFilter: Record<string, unknown> = { _id: new Types.ObjectId(projectId) };
+    if (!this.access.hasReadAll(actor)) projectFilter.assignedTeam = new Types.ObjectId(actor._id);
+    const project = await this.projectModel.findOne(projectFilter).select('assignedTeam').lean();
+    if (!project) throw new NotFoundException('project.not_found');
+    const assignedTeam = project.assignedTeam ?? [];
+    if (assignedTeam.length === 0) return [];
+
+    return this.userModel
+      .find({
+        _id: { $in: assignedTeam },
+        department: new Types.ObjectId(departmentId),
+        isActive: true,
+      })
+      .select('_id name email')
+      .sort({ name: 1 })
+      .lean();
+  }
 
   async findByProject(projectId: string, user: { _id: string; rolePermissions: string[] }) {
     // Employees may only open projects they are assigned to (answers 404 otherwise).
@@ -45,6 +77,21 @@ export class TasksService {
   ) {
     const actorId = actor._id;
     await this.access.assertAccess(projectId, actor);
+    if (!Types.ObjectId.isValid(dto.departmentId) || !Types.ObjectId.isValid(dto.assignedToId)) {
+      throw new BadRequestException('task.assignee_not_in_project_department');
+    }
+    const project = await this.projectModel.findById(projectId).select('assignedTeam').lean();
+    const assignedTeam = project?.assignedTeam ?? [];
+    const assignedToObjectId = new Types.ObjectId(dto.assignedToId);
+    const eligibleAssignee = assignedTeam.some((userId) => String(userId) === String(assignedToObjectId))
+      ? await this.userModel.exists({
+        _id: assignedToObjectId,
+        department: new Types.ObjectId(dto.departmentId),
+        isActive: true,
+      })
+      : null;
+    if (!eligibleAssignee) throw new BadRequestException('task.assignee_not_in_project_department');
+
     const task = await this.taskModel.create({
       project: new Types.ObjectId(projectId),
       department: new Types.ObjectId(dto.departmentId),

@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   forwardRef,
@@ -199,6 +200,74 @@ export class ProjectsService {
     });
 
     return this.findById(id, { _id: actorId, rolePermissions: ['projects:read_all'] });
+  }
+
+  async deleteProject(id: string, actor: { _id: string; rolePermissions: string[] }) {
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundException('project.not_found');
+    await this.access.assertAccess(id, actor);
+
+    const projectId = new Types.ObjectId(id);
+    const project = await this.projectModel.findById(projectId).select('_id').lean();
+    if (!project) throw new NotFoundException('project.not_found');
+
+    const relatedModels = [
+      'TIDocument',
+      'Handover',
+      'Blocker',
+      'Approval',
+      'PurchaseItem',
+      'ShadeCardEntry',
+    ];
+    const relatedRecords = await Promise.all([
+      this.taskModel.exists({ project: projectId }),
+      ...relatedModels.map((name) => this.projectModel.db.model(name).exists({ project: projectId })),
+    ]);
+    if (relatedRecords.some(Boolean)) {
+      throw new ConflictException('project.delete_blocked_by_related_data');
+    }
+
+    const connection = this.projectModel.db;
+    const chatGroupModel = connection.model('ChatGroup');
+    const messageModel = connection.model('Message');
+    const chatGroups = await chatGroupModel
+      .find({ projectRef: projectId })
+      .select('channel isAutoCreated')
+      .lean() as unknown as Array<{ channel: string; isAutoCreated?: boolean }>;
+    if (chatGroups.some((group) => group.isAutoCreated === false)) {
+      throw new ConflictException('project.delete_blocked_by_related_data');
+    }
+
+    const channels = [...new Set([`project:${id}`, ...chatGroups.map((group) => group.channel)])];
+    if (await messageModel.exists({ channel: { $in: channels } })) {
+      throw new ConflictException('project.delete_blocked_by_related_data');
+    }
+
+    const clientMessageModel = connection.models.ClientMessage;
+    if (clientMessageModel && await clientMessageModel.exists({ project: projectId })) {
+      throw new ConflictException('project.delete_blocked_by_related_data');
+    }
+
+    // The project chat is auto-created infrastructure. Remove it only when it
+    // contains no messages; operational records and audit history are retained.
+    if (chatGroups.length > 0) {
+      await chatGroupModel.deleteMany({ projectRef: projectId, isAutoCreated: true });
+    }
+    await this.userModel.updateMany(
+      { assignedProjects: projectId },
+      { $pull: { assignedProjects: projectId } },
+    );
+    const deleted = await this.projectModel.findByIdAndDelete(projectId);
+    if (!deleted) throw new NotFoundException('project.not_found');
+
+    await this.activityLog.record({
+      actor: actor._id,
+      action: 'project.deleted',
+      entity: 'projects',
+      entityId: id,
+      metadata: { title: deleted.title },
+    });
+
+    return { success: true };
   }
 
   async advanceStage(

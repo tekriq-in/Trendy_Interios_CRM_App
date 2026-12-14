@@ -10,7 +10,6 @@ import { WHATSAPP_SERVICE, IWhatsAppService } from '../whatsapp/whatsapp.interfa
 import { Project, ProjectDocument } from '../projects/schemas/project.schema';
 import { Approval, ApprovalDocument } from '../approvals/schemas/approval.schema';
 import { ProjectAccessService, type Actor } from '../../common/access/project-access.service';
-<<<<<<< HEAD
 import { ActivityLogService } from '../activity-log/activity-log.service';
 
 type ApprovalLean = {
@@ -23,7 +22,6 @@ type ApprovalLean = {
 
 const SHADE_CARD_MD_KIND = 'shade_card';
 const SHADE_CARD_CUSTOMER_KIND = 'shade_card_customer';
-=======
 
 /**
  * Makes free text safe to use inside a file name. The project title was used
@@ -39,7 +37,6 @@ export function safeFileSegment(text: string): string {
       .slice(0, 60) || 'Project'
   );
 }
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 
 @Injectable()
 export class ShadeCardService implements OnModuleInit {
@@ -53,11 +50,8 @@ export class ShadeCardService implements OnModuleInit {
     @Inject(DRIVE_SERVICE) private drive: IDriveService,
     @Inject(WHATSAPP_SERVICE) private whatsapp: IWhatsAppService,
     private access: ProjectAccessService,
-<<<<<<< HEAD
     private activityLog: ActivityLogService,
     private eventEmitter: EventEmitter2,
-=======
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   ) {}
 
   /**
@@ -103,10 +97,6 @@ export class ShadeCardService implements OnModuleInit {
     }
   }
 
-<<<<<<< HEAD
-  async findByProject(projectId: string, actor: Actor) {
-    await this.access.assertAccess(projectId, actor);
-=======
   /**
    * Every public method below checks the caller may see the project first. The
    * shade-card routes had no project check at all, so an Employee could read,
@@ -119,17 +109,12 @@ export class ShadeCardService implements OnModuleInit {
 
   /** Unchecked read, for use only after access has already been asserted. */
   private async loadEntries(projectId: string) {
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     return this.model
       .find({ project: new Types.ObjectId(projectId) })
       .sort({ slNo: 1, createdAt: 1 })
       .lean();
   }
 
-<<<<<<< HEAD
-  async create(projectId: string, dto: CreateShadeCardEntryDto, actor: Actor) {
-    await this.access.assertAccess(projectId, actor);
-=======
   /** Resolves the project an entry belongs to and asserts access to it. */
   private async assertEntryAccess(entryId: string, actor: Actor): Promise<void> {
     if (!Types.ObjectId.isValid(entryId)) throw new NotFoundException('shade_card.not_found');
@@ -140,8 +125,6 @@ export class ShadeCardService implements OnModuleInit {
 
   async create(projectId: string, dto: CreateShadeCardEntryDto, actor: Actor) {
     await this.access.assertAccess(projectId, actor);
-    const actorId = actor._id;
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     // Auto-assign slNo as next available if not provided
     if (dto.slNo == null) {
       const count = await this.model.countDocuments({ project: new Types.ObjectId(projectId) });
@@ -156,13 +139,7 @@ export class ShadeCardService implements OnModuleInit {
   }
 
   async update(id: string, dto: UpdateShadeCardEntryDto, actor: Actor) {
-<<<<<<< HEAD
-    const existing = await this.model.findById(id).select('project').lean();
-    if (!existing) throw new NotFoundException('shade_card.not_found');
-    await this.access.assertAccess(String(existing.project), actor);
-=======
     await this.assertEntryAccess(id, actor);
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     const entry = await this.model.findByIdAndUpdate(
       id,
       { ...dto, updatedBy: new Types.ObjectId(actor._id) },
@@ -173,13 +150,7 @@ export class ShadeCardService implements OnModuleInit {
   }
 
   async remove(id: string, actor: Actor) {
-<<<<<<< HEAD
-    const existing = await this.model.findById(id).select('project').lean();
-    if (!existing) throw new NotFoundException('shade_card.not_found');
-    await this.access.assertAccess(String(existing.project), actor);
-=======
     await this.assertEntryAccess(id, actor);
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     const entry = await this.model.findByIdAndDelete(id);
     if (!entry) throw new NotFoundException('shade_card.not_found');
     return { deleted: true };
@@ -218,7 +189,6 @@ export class ShadeCardService implements OnModuleInit {
     return values.slice(0, 10).map((v) => ({ value: v, photoUrl: null }));
   }
 
-<<<<<<< HEAD
   async getWorkflow(projectId: string, actor: Actor) {
     await this.access.assertAccess(projectId, actor);
     const entries = await this.findByProject(projectId, actor);
@@ -239,12 +209,6 @@ export class ShadeCardService implements OnModuleInit {
   async submitMdReview(projectId: string, actor: Actor) {
     await this.access.assertAccess(projectId, actor);
     const entries = await this.findByProject(projectId, actor);
-=======
-  async sendApproval(projectId: string, actor: Actor) {
-    await this.access.assertAccess(projectId, actor);
-    const actorId = actor._id;
-    const entries = await this.loadEntries(projectId);
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     if (entries.length === 0) {
       throw new BadRequestException('shade_card.no_entries');
     }
@@ -384,7 +348,6 @@ export class ShadeCardService implements OnModuleInit {
     return { pdfUrl: uploaded.webViewLink, sentToPhone: client?.phone ?? null, revision, newEntries };
   }
 
-<<<<<<< HEAD
   async assertCustomerApprovedForPurchase(projectId: string) {
     const customer = await this.latestApproval(projectId, SHADE_CARD_CUSTOMER_KIND);
     if (customer?.status === 'approved' || customer?.customerConfirmed) return;
@@ -432,19 +395,6 @@ export class ShadeCardService implements OnModuleInit {
   }
 
   async reorder(projectId: string, orderedIds: string[], actor: Actor) {
-    await this.access.assertAccess(projectId, actor);
-    const project = new Types.ObjectId(projectId);
-    await Promise.all(
-      orderedIds.map((id, idx) =>
-        this.model.updateOne(
-          { _id: new Types.ObjectId(id), project },
-          { $set: { slNo: idx + 1 } },
-        ),
-      ),
-    );
-    return this.findByProject(projectId, actor);
-=======
-  async reorder(projectId: string, orderedIds: string[], actor: Actor) {
     if (
       !Types.ObjectId.isValid(projectId) ||
       !Array.isArray(orderedIds) ||
@@ -465,6 +415,5 @@ export class ShadeCardService implements OnModuleInit {
       ),
     );
     return this.loadEntries(projectId);
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   }
 }

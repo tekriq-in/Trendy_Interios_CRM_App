@@ -19,12 +19,8 @@ import { ProjectAccessModule } from '../../common/access/project-access.module';
     ActivityLogModule,
     UsersModule,
     ChatGroupsModule,
-<<<<<<< HEAD
     forwardRef(() => HandoversModule),
-=======
-    HandoversModule,
     ProjectAccessModule,
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   ],
   providers: [ProjectsService],
   controllers: [ProjectsController],

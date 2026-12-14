@@ -210,15 +210,9 @@ export class ProjectsService {
     if (!userPermissions.includes(PERMISSIONS.PROJECTS_ADVANCE_STAGE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
-<<<<<<< HEAD
-    if (!userPermissions.includes(PERMISSIONS.PROJECTS_READ_ALL)) {
-      throw new ForbiddenException('project.employee_must_request_stage_advance');
-    }
-=======
     // Any user holding projects:advance_stage (including Employees) could move
     // ANY project, assigned to them or not. Scope it like every other project action.
     await this.access.assertAccess(projectId, { _id: actorId, rolePermissions: userPermissions });
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 
     const project = await this.projectModel.findById(projectId);
     if (!project) throw new NotFoundException('project.not_found');
@@ -381,7 +375,6 @@ export class ProjectsService {
     return { success: true, progressPct };
   }
 
-<<<<<<< HEAD
   async raiseMobileHandover(
     projectId: string,
     dto: {
@@ -517,11 +510,8 @@ export class ProjectsService {
     });
   }
 
-  async getProgress(projectId: string) {
-=======
   async getProgress(projectId: string, actor: { _id: string; rolePermissions: string[] }) {
     await this.access.assertAccess(projectId, actor);
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
     const project = await this.projectModel
       .findById(projectId)
       .populate('currentStage', 'name')

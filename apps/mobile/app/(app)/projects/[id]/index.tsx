@@ -1,6 +1,7 @@
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,13 +20,10 @@ import { RaiseBlockerSheet } from '../../../../src/components/project/RaiseBlock
 import { RejectHandoverSheet } from '../../../../src/components/project/RejectHandoverSheet';
 import { PendingPhotos } from '../../../../src/components/project/PendingPhotos';
 import { PendingHandovers } from '../../../../src/components/project/PendingHandovers';
-<<<<<<< HEAD
 import { CreateTaskSheet } from '../../../../src/components/tasks/CreateTaskSheet';
 import { EditTaskSheet } from '../../../../src/components/tasks/EditTaskSheet';
-=======
 import { AddPhotoSheet } from '../../../../src/components/project/AddPhotoSheet';
 import type { PickedPhoto } from '../../../../src/utils/photo';
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 import type { RootState } from '../../../../src/store';
 import { colors, font, radius, spacing } from '../../../../src/theme';
 
@@ -39,8 +37,6 @@ interface ProjectData {
   client?: { name?: string; phone?: string };
   currentStage?: { _id: string; name: string } | string;
 }
-<<<<<<< HEAD
-=======
 interface DocRow {
   _id: string;
   fileName: string;
@@ -57,7 +53,6 @@ function displayFileName(fileName: string): string {
   }
 }
 
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 export default function ProjectDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, i18n } = useTranslation();
@@ -66,14 +61,12 @@ export default function ProjectDetailScreen() {
   const pendingHandoverCount = useSelector((state: RootState) =>
     state.offlineQueue.queue.filter((item) => item.type === 'handover_create' && item.payload.projectId === id).length,
   );
-<<<<<<< HEAD
   const currentUserId = useSelector((state: RootState) => state.auth.userId);
-=======
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
 
   const [project, setProject] = useState<ProjectData | null>(null);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [stages, setStages] = useState<StageDept[]>([]);
+  const [docs, setDocs] = useState<DocRow[]>([]);
   const [handovers, setHandovers] = useState<HandoverRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -82,20 +75,18 @@ export default function ProjectDetailScreen() {
 
   const [showHandover, setShowHandover] = useState(false);
   const [showBlocker, setShowBlocker] = useState(false);
-<<<<<<< HEAD
   const [showCreateTask, setShowCreateTask] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskRow | null>(null);
-=======
   const [photoTarget, setPhotoTarget] = useState<{ taskId?: string } | null>(null);
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
   const [rejecting, setRejecting] = useState<HandoverRow | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [proj, taskRes, deptRes, hoRes] = await Promise.allSettled([
+      const [proj, taskRes, deptRes, docRes, hoRes] = await Promise.allSettled([
         api.get<ProjectData>(`/projects/${id}`),
         api.get<TaskRow[]>(`/projects/${id}/tasks`),
         api.get<StageDept[]>('/departments'),
+        api.get<DocRow[]>('/documents', { params: { projectId: id } }),
         api.get<HandoverRow[]>('/handovers', { params: { projectId: id } }),
       ]);
       // The project itself is required; the rest degrade to empty lists.
@@ -103,6 +94,7 @@ export default function ProjectDetailScreen() {
       setProject(proj.value.data);
       if (taskRes.status === 'fulfilled') setTasks(taskRes.value.data);
       if (deptRes.status === 'fulfilled') setStages([...deptRes.value.data].sort((a, b) => a.order - b.order));
+      if (docRes.status === 'fulfilled') setDocs(docRes.value.data);
       if (hoRes.status === 'fulfilled') setHandovers(hoRes.value.data);
       setFailed(false);
     } catch {
@@ -229,10 +221,7 @@ export default function ProjectDetailScreen() {
           {dueFmt ? <Text style={styles.target}>{t('project.targetDate')}: {dueFmt}</Text> : null}
         </Card>
 
-<<<<<<< HEAD
-=======
         {/* Keep queued photos near the top so they are visible after capture. */}
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
         <PendingPhotos projectId={id} />
 
         {/* Stage stepper */}
@@ -278,12 +267,8 @@ export default function ProjectDetailScreen() {
               canEdit={canEditTasks}
               onStart={() => taskActions.setStatus(task._id, 'in_progress')}
               onDone={() => taskActions.setStatus(task._id, 'done')}
-<<<<<<< HEAD
-              onPhoto={() => taskActions.addPhoto({ projectId: id, departmentId: currentStage?._id, taskId: task._id })}
-              onEdit={() => setEditingTask(task)}
-=======
               onPhoto={() => setPhotoTarget({ taskId: task._id })}
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
+              onEdit={() => setEditingTask(task)}
             />
           ))
         )}
@@ -317,9 +302,6 @@ export default function ProjectDetailScreen() {
               onAccept={() => handoverAction(h, 'accept')}
               onReject={() => setRejecting(h)}
             />
-<<<<<<< HEAD
-        ))}
-=======
           ))}
 
         {/* Documents */}
@@ -345,7 +327,6 @@ export default function ProjectDetailScreen() {
             ))}
           </>
         ) : null}
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       </ScrollView>
 
       {/* Sheets */}
@@ -356,16 +337,11 @@ export default function ProjectDetailScreen() {
           projectId={id}
           from={currentStage}
           to={nextStage}
-<<<<<<< HEAD
           onRaised={(queued, autoApproved) => {
             showToast(
               queued ? t('task.savedOffline') : autoApproved ? t('handover.autoApproved') : t('handover.submitted'),
               queued ? 'info' : 'success',
             );
-=======
-          onRaised={(queued) => {
-            showToast(queued ? t('task.savedOffline') : t('handover.submitted'), queued ? 'info' : 'success');
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
             if (!queued) void load();
           }}
         />
@@ -377,7 +353,6 @@ export default function ProjectDetailScreen() {
         onRaised={(queued) => showToast(queued ? t('task.savedOffline') : t('blocker.raised'), queued ? 'info' : 'success')}
       />
       <RejectHandoverSheet handover={rejecting} onClose={() => setRejecting(null)} onRejected={() => void load()} />
-<<<<<<< HEAD
       <CreateTaskSheet
         visible={showCreateTask}
         onClose={() => setShowCreateTask(false)}
@@ -396,7 +371,7 @@ export default function ProjectDetailScreen() {
           showToast(t('tasks.updated'), 'success');
           void load();
         }}
-=======
+      />
       <AddPhotoSheet
         visible={photoTarget !== null}
         onClose={() => setPhotoTarget(null)}
@@ -405,7 +380,6 @@ export default function ProjectDetailScreen() {
           photo,
           fileName,
         )}
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       />
     </View>
   );
@@ -438,6 +412,7 @@ function Action({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  flex: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: 48 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   section: { ...font.h2, marginTop: spacing.xl, marginBottom: spacing.md },
@@ -449,4 +424,7 @@ const styles = StyleSheet.create({
   actionLabel: { ...font.bodyStrong, textAlign: 'center' },
   empty: { ...font.body, color: colors.textSubtle, textAlign: 'center', paddingVertical: 8 },
   final: { color: colors.success, fontSize: 15, fontWeight: '700', marginBottom: spacing.md },
+  doc: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm },
+  docIcon: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  view: { color: colors.primary, fontWeight: '800', fontSize: 15 },
 });

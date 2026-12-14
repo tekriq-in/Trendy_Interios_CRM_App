@@ -160,11 +160,6 @@ const en = {
       approved: 'Approved',
       raisedBy: 'Raised by {{name}}',
       none: 'No handovers yet',
-      pendingTitle: 'Handover waiting to sync',
-      waitingToSync: 'Waiting to sync',
-      proofPhotoCount: '{{count}} proof photos',
-      department: 'Department',
-      retry: 'Retry handover',
       draft: 'Pending Admin approval',
       waitingForAnotherReviewer: 'Waiting for another authorized reviewer to confirm',
       needsYourConfirmation: 'Needs your approval',
@@ -351,11 +346,8 @@ const en = {
       loading: 'Loading approvals…',
       loadFailed: 'Could not load approvals',
       noPending: 'No pending approvals',
-<<<<<<< HEAD
       myRequests: 'My approval requests',
       noMyRequests: 'You have not submitted any approval requests yet.',
-=======
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       pending: 'Pending ({{count}})',
       requestedBy: 'Requested by {{name}}',
       document: 'Document: {{fileName}}',
@@ -381,12 +373,8 @@ const en = {
         client_update: 'Client update',
         drawing: 'Drawing',
         customer_sign_off: 'Customer sign-off',
-<<<<<<< HEAD
         shade_card: 'Material selection (MD)',
         shade_card_customer: 'Customer material approval',
-=======
-        shade_card: 'Shade card',
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
         other: 'Other approval',
       },
     },
@@ -571,11 +559,6 @@ const ta = {
       approved: 'அங்கீகரிக்கப்பட்டது',
       raisedBy: '{{name}} எழுப்பியது',
       none: 'இன்னும் ஒப்படைப்புகள் இல்லை',
-      pendingTitle: 'ஒத்திசைவுக்காக காத்திருக்கும் ஒப்படைப்பு',
-      waitingToSync: 'ஒத்திசைவுக்காக காத்திருக்கிறது',
-      proofPhotoCount: '{{count}} ஆதாரப் புகைப்படங்கள்',
-      department: 'துறை',
-      retry: 'ஒப்படைப்பை மீண்டும் முயற்சி',
       draft: 'நிர்வாகி ஒப்புதலுக்காக நிலுவையில் உள்ளது',
       waitingForAnotherReviewer: 'மற்றொரு அங்கீகரிக்கப்பட்ட மதிப்பாய்வாளர் உறுதிப்படுத்தக் காத்திருக்கிறது',
       needsYourConfirmation: 'உங்கள் ஒப்புதல் தேவை',
@@ -762,11 +745,8 @@ const ta = {
       loading: 'ஒப்புதல்கள் ஏற்றப்படுகின்றன…',
       loadFailed: 'ஒப்புதல்களை ஏற்ற முடியவில்லை',
       noPending: 'நிலுவையில் ஒப்புதல்கள் இல்லை',
-<<<<<<< HEAD
       myRequests: 'எனது ஒப்புதல் கோரிக்கைகள்',
       noMyRequests: 'நீங்கள் இன்னும் ஒப்புதல் கோரிக்கைகள் எதையும் சமர்ப்பிக்கவில்லை.',
-=======
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
       pending: 'நிலுவையில் ({{count}})',
       requestedBy: '{{name}} கோரியது',
       document: 'ஆவணம்: {{fileName}}',
@@ -792,12 +772,8 @@ const ta = {
         client_update: 'வாடிக்கையாளர் புதுப்பிப்பு',
         drawing: 'வரைபடம்',
         customer_sign_off: 'வாடிக்கையாளர் ஒப்புதல்',
-<<<<<<< HEAD
         shade_card: 'பொருள் தேர்வு (MD)',
         shade_card_customer: 'வாடிக்கையாளர் பொருள் ஒப்புதல்',
-=======
-        shade_card: 'நிற அட்டை',
->>>>>>> 1144c0f06cd697635bc8597701b8f17a10d3c6fc
         other: 'பிற ஒப்புதல்',
       },
     },

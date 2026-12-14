@@ -4,6 +4,7 @@ import { Model, Types } from 'mongoose';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Blocker, BlockerDocument } from './schemas/blocker.schema';
 import { Project, ProjectDocument } from '../projects/schemas/project.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
 import { ActivityLogService } from '../activity-log/activity-log.service';
 import { PERMISSIONS } from '@ti/shared';
 import { ProjectAccessService } from '../../common/access/project-access.service';
@@ -17,24 +18,41 @@ export class BlockersService {
   constructor(
     @InjectModel(Blocker.name) private blockerModel: Model<BlockerDocument>,
     @InjectModel(Project.name) private projectModel: Model<ProjectDocument>,
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
     private activityLog: ActivityLogService,
     private eventEmitter: EventEmitter2,
     private access: ProjectAccessService,
   ) {}
 
-  async findAll(user: { _id: string; rolePermissions: string[] }, status?: string) {
+  async findAll(
+    user: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null },
+    status?: string,
+  ) {
     const hasReadAll = user.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL);
     const filter: Record<string, unknown> = {};
     if (status) filter.status = status;
 
     if (!hasReadAll) {
-      const projects = await this.projectModel
-        .find({ assignedTeam: new Types.ObjectId(user._id) })
-        .select('_id')
-        .lean();
-      const projectIds = projects.map((project) => project._id);
-      if (projectIds.length === 0) return [];
-      filter.project = { $in: projectIds };
+      if (user.roleName === 'Department Head' && user.department && Types.ObjectId.isValid(String(user.department))) {
+        // Blockers do not store a separate department or task reference. The
+        // raising employee's existing department relationship identifies the
+        // responsible department without changing blocker records or workflows.
+        const employees = await this.userModel
+          .find({ department: new Types.ObjectId(String(user.department)) })
+          .select('_id')
+          .lean();
+        const employeeIds = employees.map((employee) => employee._id);
+        if (employeeIds.length === 0) return [];
+        filter.raisedBy = { $in: employeeIds };
+      } else {
+        const projects = await this.projectModel
+          .find({ assignedTeam: new Types.ObjectId(user._id) })
+          .select('_id')
+          .lean();
+        const projectIds = projects.map((project) => project._id);
+        if (projectIds.length === 0) return [];
+        filter.project = { $in: projectIds };
+      }
     }
 
     return this.blockerModel

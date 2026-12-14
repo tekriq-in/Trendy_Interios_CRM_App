@@ -14,6 +14,7 @@ const mockBlockerModel = {
 const mockProjectModel = {
   find: jest.fn(),
 };
+const mockUserModel = { find: jest.fn() };
 
 const allowAllAccess = {
   assertAccess: jest.fn().mockResolvedValue(undefined),
@@ -29,6 +30,7 @@ describe('BlockersService', () => {
         BlockersService,
         { provide: getModelToken('Blocker'), useValue: mockBlockerModel },
         { provide: getModelToken('Project'), useValue: mockProjectModel },
+        { provide: getModelToken('User'), useValue: mockUserModel },
         { provide: ActivityLogService, useValue: { record: jest.fn() } },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
         { provide: ProjectAccessService, useValue: allowAllAccess },
@@ -91,5 +93,34 @@ describe('BlockersService', () => {
 
     expect(mockProjectModel.find).not.toHaveBeenCalled();
     expect(mockBlockerModel.find).toHaveBeenCalledWith({});
+  });
+
+  it('shows a Department Head blockers raised by employees in their department', async () => {
+    const departmentId = new Types.ObjectId();
+    const employeeIds = [new Types.ObjectId(), new Types.ObjectId()];
+    const blockerQuery = {
+      populate: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue([]),
+    };
+    mockUserModel.find.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(employeeIds.map((_id) => ({ _id }))),
+    });
+    mockBlockerModel.find.mockReturnValue(blockerQuery);
+
+    await service.findAll({
+      _id: new Types.ObjectId().toHexString(),
+      roleName: 'Department Head',
+      department: departmentId,
+      rolePermissions: [PERMISSIONS.PROJECTS_READ_OWN],
+    }, 'open');
+
+    expect(mockUserModel.find).toHaveBeenCalledWith({ department: departmentId });
+    expect(mockProjectModel.find).not.toHaveBeenCalled();
+    expect(mockBlockerModel.find).toHaveBeenCalledWith({
+      status: 'open',
+      raisedBy: { $in: employeeIds },
+    });
   });
 });

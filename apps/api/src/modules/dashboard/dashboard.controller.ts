@@ -32,7 +32,7 @@ export class DashboardController {
 
   @Get('blockers')
   getBlockers(
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string },
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {

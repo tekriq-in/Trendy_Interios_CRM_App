@@ -11,7 +11,7 @@ export class BlockersController {
 
   @Get()
   findAll(
-    @CurrentUser() user: { _id: string; rolePermissions: string[] },
+    @CurrentUser() user: { _id: string; rolePermissions: string[]; roleName?: string; department?: string },
     @Query('status') status?: string,
   ) {
     return this.service.findAll(user, status);

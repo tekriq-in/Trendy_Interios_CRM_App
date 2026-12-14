@@ -7,6 +7,8 @@ import { Project, ProjectDocument } from '../../modules/projects/schemas/project
 export interface Actor {
   _id: string;
   rolePermissions: string[];
+  roleName?: string;
+  department?: Types.ObjectId | string | null;
 }
 
 /**
@@ -26,13 +28,35 @@ export class ProjectAccessService {
   }
 
   /**
+   * Department Heads may see projects in their active department as well as
+   * projects where they are explicitly assigned. Other roles retain their
+   * existing all-projects or assigned-team scope.
+   */
+  projectScopeFilter(actor: Actor): Record<string, unknown> {
+    if (this.hasReadAll(actor)) return {};
+
+    const assigned = { assignedTeam: new Types.ObjectId(actor._id) };
+    if (actor.roleName === 'Department Head' && actor.department && Types.ObjectId.isValid(String(actor.department))) {
+      return {
+        $or: [
+          { currentStage: new Types.ObjectId(String(actor.department)) },
+          assigned,
+        ],
+      };
+    }
+    return assigned;
+  }
+
+  /**
    * Throws unless the actor can see the project. Answers 404, not 403, so a user
    * cannot tell "this project exists but is not yours" from "no such project".
    */
   async assertAccess(projectId: string, actor: Actor): Promise<void> {
     if (!Types.ObjectId.isValid(projectId)) throw new NotFoundException('project.not_found');
-    const filter: Record<string, unknown> = { _id: new Types.ObjectId(projectId) };
-    if (!this.hasReadAll(actor)) filter.assignedTeam = new Types.ObjectId(actor._id);
+    const filter: Record<string, unknown> = {
+      _id: new Types.ObjectId(projectId),
+      ...this.projectScopeFilter(actor),
+    };
     const exists = await this.projectModel.exists(filter);
     if (!exists) throw new NotFoundException('project.not_found');
   }
@@ -44,7 +68,7 @@ export class ProjectAccessService {
   async visibleProjectIds(actor: Actor): Promise<Types.ObjectId[] | null> {
     if (this.hasReadAll(actor)) return null;
     const projects = await this.projectModel
-      .find({ assignedTeam: new Types.ObjectId(actor._id) })
+      .find(this.projectScopeFilter(actor))
       .select('_id')
       .lean();
     return projects.map((p) => p._id as Types.ObjectId);

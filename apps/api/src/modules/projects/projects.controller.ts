@@ -13,7 +13,7 @@ export class ProjectsController {
 
   @Get()
   @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
-  findAll(@CurrentUser() user: { _id: string; rolePermissions: string[] }) {
+  findAll(@CurrentUser() user: { _id: string; rolePermissions: string[]; roleName?: string; department?: string }) {
     return this.service.findAll(user);
   }
 
@@ -21,7 +21,7 @@ export class ProjectsController {
   @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
   findOne(
     @Param('id') id: string,
-    @CurrentUser() user: { _id: string; rolePermissions: string[] },
+    @CurrentUser() user: { _id: string; rolePermissions: string[]; roleName?: string; department?: string },
   ) {
     return this.service.findById(id, user);
   }

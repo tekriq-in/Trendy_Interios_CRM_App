@@ -37,11 +37,8 @@ export class ProjectsService {
     private access: ProjectAccessService,
   ) {}
 
-  async findAll(user: { _id: string; rolePermissions: string[] }) {
-    const hasReadAll = user.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL);
-    const filter = hasReadAll
-      ? {}
-      : { assignedTeam: new Types.ObjectId(user._id) };
+  async findAll(user: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null }) {
+    const filter = this.access.projectScopeFilter(user);
 
     const projects = await this.projectModel
       .find(filter)
@@ -59,12 +56,11 @@ export class ProjectsService {
     return this.populateTeams(withProgress);
   }
 
-  async findById(id: string, user: { _id: string; rolePermissions: string[] }) {
-    const hasReadAll = user.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL);
-    const filter: Record<string, unknown> = { _id: new Types.ObjectId(id) };
-    if (!hasReadAll) {
-      filter.assignedTeam = new Types.ObjectId(user._id);
-    }
+  async findById(id: string, user: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null }) {
+    const filter: Record<string, unknown> = {
+      _id: new Types.ObjectId(id),
+      ...this.access.projectScopeFilter(user),
+    };
 
     const project = await this.projectModel
       .findOne(filter)

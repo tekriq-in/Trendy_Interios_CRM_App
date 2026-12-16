@@ -7,6 +7,7 @@ import { PERMISSIONS } from '@ti/shared';
 import { api } from '../../../src/services/api';
 import type { RootState } from '../../../src/store';
 import { usePermissions } from '../../../src/hooks/usePermissions';
+import { useCurrentUser } from '../../../src/hooks/useCurrentUser';
 import { useTaskActions } from '../../../src/hooks/useTaskActions';
 import { SkeletonTaskRow } from '../../../src/components/Skeleton';
 import { Toast, useToast } from '../../../src/components/Toast';
@@ -47,6 +48,7 @@ const assigneeId = (t: TaskRow): string =>
 export default function TasksScreen() {
   const { t } = useTranslation();
   const userId = useSelector((s: RootState) => s.auth.userId);
+  const currentUser = useCurrentUser();
   const { can } = usePermissions();
   const { toast, show: showToast, hide: hideToast } = useToast();
 
@@ -226,6 +228,7 @@ export default function TasksScreen() {
         projects={projects}
         userId={userId}
         canAssignToOthers={canSeeOthers}
+        departmentHeadDepartmentId={currentUser?.role === 'Department Head' ? currentUser.departmentId : null}
         onCreated={() => {
           showToast(t('tasks.created'), 'success');
           void load();

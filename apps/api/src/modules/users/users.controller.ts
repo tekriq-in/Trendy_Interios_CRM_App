@@ -44,29 +44,39 @@ export class UsersController {
 
   @Get()
   @RequirePermissions(PERMISSIONS.USERS_READ)
-  findAll(@Query('departmentId') departmentId?: string, @Query('isActive') isActive?: string) {
+  findAll(
+    @Query('departmentId') departmentId: string | undefined,
+    @Query('isActive') isActive: string | undefined,
+    @CurrentUser() actor: { _id: string; roleName?: string; department?: string | null; reportsTo?: string | null },
+  ) {
     return this.usersService.findAll({
       departmentId,
       isActive: isActive !== undefined ? isActive === 'true' : undefined,
-    });
+    }, actor);
   }
 
   @Get('org-chart')
   @RequirePermissions(PERMISSIONS.USERS_READ)
-  getOrgChart() {
-    return this.usersService.getOrgChart();
+  getOrgChart(@CurrentUser() actor: { _id: string; roleName?: string; department?: string | null }) {
+    return this.usersService.getOrgChart(actor);
   }
 
   @Get(':id')
   @RequirePermissions(PERMISSIONS.USERS_READ)
-  findOne(@Param('id') id: string) {
-    return this.usersService.findById(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser() actor: { _id: string; roleName?: string; department?: string | null },
+  ) {
+    return this.usersService.findById(id, actor);
   }
 
   @Post()
   @RequirePermissions(PERMISSIONS.USERS_CREATE)
-  create(@Body() dto: CreateUserDto, @CurrentUser() actor: { _id: string }) {
-    return this.usersService.create(dto, actor._id);
+  create(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() actor: { _id: string; roleName?: string; department?: string | null },
+  ) {
+    return this.usersService.create(dto, actor._id, actor);
   }
 
   @Patch(':id')

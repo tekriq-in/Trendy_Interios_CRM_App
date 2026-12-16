@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
@@ -20,6 +20,7 @@ interface TeamMember {
   _id: string;
   name: string;
   email: string;
+  role?: { name: string } | string;
   department?: { _id: string; name?: string } | string | null;
 }
 interface TaskAssignee { _id: string; name: string; email: string; }
@@ -40,6 +41,7 @@ interface Task {
   dueDate?: string;
 }
 interface StageAdvanceHandover { status: string; stageAdvanceRequest?: boolean; }
+interface HandoverEligibility { eligible: boolean; }
 interface TaskForm {
   title: string; departmentId: string; assignedToId: string; dueDate: string;
 }
@@ -69,7 +71,11 @@ export default function ProjectDetailPage({ params }: Props) {
   const { toast } = useToast();
   const { hasPermission } = usePermissions();
   const authUser = useAuthStore((s) => s.user);
+  const isDepartmentHead = authUser?.role === 'Department Head';
+  const requiresTaskCompletionForHandover = authUser?.role === 'Employee' || isDepartmentHead;
+  const ownDepartmentId = authUser?.department?.id ?? '';
   const canEditProject = hasPermission(PERMISSIONS.PROJECTS_EDIT);
+  const canManageTeam = canEditProject || isDepartmentHead;
   const canManageAdditionalWork =
     canEditProject || hasPermission(PERMISSIONS.PROJECTS_READ_OWN);
   const canAdvanceProject = hasPermission(PERMISSIONS.PROJECTS_ADVANCE_STAGE);
@@ -102,7 +108,8 @@ export default function ProjectDetailPage({ params }: Props) {
   const [showAdvanceModal, setShowAdvanceModal] = useState(false);
 
   const { data: project, isLoading } = useQuery<Project>({
-    queryKey: ['project', id],
+    queryKey: ['project', id, authUser?.id],
+    enabled: Boolean(authUser?.id),
     queryFn: () => apiClient.get(`/projects/${id}`).then((r) => r.data),
   });
 
@@ -114,6 +121,12 @@ export default function ProjectDetailPage({ params }: Props) {
   const { data: projectHandovers = [] } = useQuery<StageAdvanceHandover[]>({
     queryKey: ['handovers', 'project', id],
     queryFn: () => apiClient.get('/handovers', { params: { projectId: id } }).then((r) => r.data),
+  });
+
+  const { data: handoverEligibility, isLoading: handoverEligibilityLoading } = useQuery<HandoverEligibility>({
+    queryKey: ['handover-eligibility', id, authUser?.id],
+    enabled: Boolean(authUser?.id && requiresTaskCompletionForHandover),
+    queryFn: () => apiClient.get(`/projects/${id}/handover-eligibility`).then((r) => r.data),
   });
 
   const { data: departments = [] } = useQuery<Dept[]>({
@@ -130,20 +143,29 @@ export default function ProjectDetailPage({ params }: Props) {
   });
 
   const { data: allUsers = [] } = useQuery<TeamMember[]>({
-    queryKey: ['users', 'active-project-assignees'],
-    queryFn: () => apiClient.get('/users/for-chat').then((r) => r.data),
+    queryKey: ['project-team-candidates', id, authUser?.id, ownDepartmentId],
+    queryFn: () => apiClient.get('/users', { params: { departmentId: ownDepartmentId, isActive: true } }).then((r) => r.data),
+    enabled: canManageTeam && (!isDepartmentHead || Boolean(ownDepartmentId)),
   });
 
   const { data: taskAssignees = [], isLoading: taskAssigneesLoading } = useQuery<TaskAssignee[]>({
-    queryKey: ['task-assignees', id, taskForm.departmentId],
+    queryKey: ['task-assignees', id, taskForm.departmentId, authUser?.id],
     enabled: showTaskModal && Boolean(taskForm.departmentId),
     queryFn: () => apiClient
       .get(`/projects/${id}/task-assignees`, { params: { departmentId: taskForm.departmentId } })
       .then((r) => r.data),
   });
 
+  useEffect(() => {
+    if (!showTaskModal || taskAssigneesLoading || !taskForm.assignedToId) return;
+    if (!taskAssignees.some((assignee) => assignee._id === taskForm.assignedToId)) {
+      setTaskForm((current) => ({ ...current, assignedToId: '' }));
+    }
+  }, [showTaskModal, taskAssigneesLoading, taskAssignees, taskForm.assignedToId]);
+
   const { data: projectFull } = useQuery<{ additionalWork?: AdditionalWork[] }>({
-    queryKey: ['project-full', id],
+    queryKey: ['project-full', id, authUser?.id],
+    enabled: Boolean(authUser?.id),
     queryFn: () => apiClient.get(`/projects/${id}`).then((r) => r.data),
   });
 
@@ -218,7 +240,7 @@ export default function ProjectDetailPage({ params }: Props) {
 
   const updateTeamMut = useMutation({
     mutationFn: (teamIds: string[]) =>
-      apiClient.patch(`/projects/${id}`, { assignedTeamIds: teamIds }),
+      apiClient.patch(`/projects/${id}/team`, { assignedTeamIds: teamIds }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['project', id] });
       qc.invalidateQueries({ queryKey: ['task-assignees', id] });
@@ -241,6 +263,7 @@ export default function ProjectDetailPage({ params }: Props) {
         await apiClient.patch(`/tasks/${res.data._id}`, { photoId: photo._id });
       }
       qc.invalidateQueries({ queryKey: ['tasks', id] });
+      qc.invalidateQueries({ queryKey: ['handover-eligibility', id] });
       toast('success', 'Task created.');
       setShowTaskModal(false);
       setTaskForm(EMPTY_TASK);
@@ -255,7 +278,10 @@ export default function ProjectDetailPage({ params }: Props) {
   const toggleTaskMut = useMutation({
     mutationFn: ({ taskId, status }: { taskId: string; status: string }) =>
       apiClient.patch(`/tasks/${taskId}`, { status }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks', id] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tasks', id] });
+      qc.invalidateQueries({ queryKey: ['handover-eligibility', id] });
+    },
     onError: () => toast('error', 'Failed to update task.'),
   });
 
@@ -313,6 +339,9 @@ export default function ProjectDetailPage({ params }: Props) {
     return taskDepartmentId === currentStageId;
   });
   const currentStageTasksComplete = currentStageTasks.every((task) => task.status === 'done');
+  const handoverTasksComplete = requiresTaskCompletionForHandover
+    ? handoverEligibility?.eligible === true
+    : currentStageTasksComplete;
   const pendingStageAdvanceRequest = projectHandovers.some(
     (handover) =>
       handover.stageAdvanceRequest &&
@@ -392,8 +421,19 @@ export default function ProjectDetailPage({ params }: Props) {
     } finally { setDrawingUploading(false); }
   }
 
+  const departmentTeamIds = new Set(
+    (project?.assignedTeam ?? [])
+      .filter((member) => {
+        const departmentId = typeof member.department === 'object' && member.department
+          ? member.department._id
+          : member.department;
+        return String(departmentId ?? '') === ownDepartmentId;
+      })
+      .map((member) => member._id),
+  );
+
   function toggleTeamMember(userId: string) {
-    const next = new Set(teamIds);
+    const next = new Set(isDepartmentHead ? departmentTeamIds : teamIds);
     if (next.has(userId)) next.delete(userId);
     else next.add(userId);
     updateTeamMut.mutate([...next]);
@@ -462,7 +502,7 @@ export default function ProjectDetailPage({ params }: Props) {
                 disabled={
                   isAdmin
                     ? advancing || advanceMut.isPending
-                    : tasksLoading || !currentStageTasksComplete || requestStageAdvanceMut.isPending
+                    : tasksLoading || (requiresTaskCompletionForHandover && handoverEligibilityLoading) || !handoverTasksComplete || requestStageAdvanceMut.isPending
                 }
                 className="flex items-center gap-1.5 text-sm font-semibold text-white bg-indigo-600 px-3 py-1.5 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
               >
@@ -471,7 +511,7 @@ export default function ProjectDetailPage({ params }: Props) {
                   : <ChevronRight className="w-3.5 h-3.5" />}
                 {isAdmin
                   ? `Advance to ${nextStage.name}`
-                  : currentStageTasksComplete
+                  : handoverTasksComplete
                     ? `Request to ${nextStage.name}`
                     : 'Complete current tasks first'}
               </button>
@@ -548,7 +588,7 @@ export default function ProjectDetailPage({ params }: Props) {
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Assigned Team</h2>
-            {canEditProject && <button onClick={() => setShowTeamModal(true)} className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors">
+            {canManageTeam && <button onClick={() => setShowTeamModal(true)} className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors">
               <UserPlus className="w-3.5 h-3.5" /> Manage
             </button>}
           </div>
@@ -565,7 +605,7 @@ export default function ProjectDetailPage({ params }: Props) {
                     <div className="text-sm font-medium text-slate-800 truncate">{m.name}</div>
                     <div className="text-xs text-slate-400 truncate">{m.email}</div>
                   </div>
-                  {canEditProject && <button onClick={() => toggleTeamMember(m._id)} className="ml-auto p-1 text-slate-300 hover:text-red-500 rounded transition-colors">
+                  {canManageTeam && (!isDepartmentHead || String(typeof m.department === 'object' && m.department ? m.department._id : m.department ?? '') === ownDepartmentId) && <button onClick={() => toggleTeamMember(m._id)} className="ml-auto p-1 text-slate-300 hover:text-red-500 rounded transition-colors">
                     <X className="w-3.5 h-3.5" />
                   </button>}
                 </div>
@@ -579,7 +619,12 @@ export default function ProjectDetailPage({ params }: Props) {
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Tasks</h2>
             {canCreateTask && <button
-              onClick={() => { setShowTaskModal(true); setTaskForm(EMPTY_TASK); setTaskPhotos([]); setTaskErr(''); }}
+              onClick={() => {
+                setShowTaskModal(true);
+                setTaskForm({ ...EMPTY_TASK, departmentId: isDepartmentHead ? ownDepartmentId : '' });
+                setTaskPhotos([]);
+                setTaskErr('');
+              }}
               className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-2.5 py-1.5 rounded-lg transition-colors"
             >
               <Plus className="w-3.5 h-3.5" /> Add Task
@@ -806,10 +851,12 @@ export default function ProjectDetailPage({ params }: Props) {
                   <select
                     value={taskForm.departmentId}
                     onChange={e => setTaskForm(p => ({ ...p, departmentId: e.target.value, assignedToId: '' }))}
+                    disabled={isDepartmentHead}
                     className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="">Select…</option>
-                    {sortedDepts.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
+                    {(isDepartmentHead ? sortedDepts.filter(d => d._id === ownDepartmentId) : sortedDepts)
+                      .map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
                   </select>
                 </div>
                 <div>
@@ -917,8 +964,13 @@ export default function ProjectDetailPage({ params }: Props) {
               <button onClick={() => setShowTeamModal(false)} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"><X className="w-5 h-5" /></button>
             </div>
             <div className="overflow-y-auto flex-1 px-6 py-4 space-y-1.5">
-              {allUsers.map((u) => {
-                const isIn = teamIds.has(u._id);
+              {allUsers.filter((u) => !isDepartmentHead || (typeof u.role === 'object' ? u.role.name : u.role) === 'Employee').length === 0 && (
+                <p className="py-8 text-center text-sm text-slate-500">No active employees found in your department.</p>
+              )}
+              {allUsers
+                .filter((u) => !isDepartmentHead || (typeof u.role === 'object' ? u.role.name : u.role) === 'Employee')
+                .map((u) => {
+                const isIn = (isDepartmentHead ? departmentTeamIds : teamIds).has(u._id);
                 const departmentName = typeof u.department === 'object' && u.department
                   ? u.department.name
                   : typeof u.department === 'string'
@@ -1025,7 +1077,8 @@ export default function ProjectDetailPage({ params }: Props) {
                   onClick={advanceToNextStage}
                   disabled={
                     !shadeCardApproved ||
-                    !currentStageTasksComplete ||
+                    !handoverTasksComplete ||
+                    (requiresTaskCompletionForHandover && handoverEligibilityLoading) ||
                     pendingStageAdvanceRequest ||
                     tasksLoading ||
                     advancing ||
@@ -1041,7 +1094,7 @@ export default function ProjectDetailPage({ params }: Props) {
                     ? 'Requested — waiting for MD/GM'
                     : !shadeCardApproved
                       ? 'Waiting for customer approval…'
-                      : !currentStageTasksComplete
+                      : !handoverTasksComplete
                         ? 'Complete current tasks first'
                         : `Request to ${nextStage.name}`}
                 </button>

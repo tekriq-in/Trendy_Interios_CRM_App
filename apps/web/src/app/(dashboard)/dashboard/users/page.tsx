@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { PERMISSIONS } from '@ti/shared';
 import { usePermissions } from '@/lib/usePermissions';
+import { useAuthStore } from '@/store/auth.store';
 import { UserPlus, Pencil, UserX, UserCheck, X, Users, ShieldAlert, KeyRound, Trash2 } from 'lucide-react';
 import { SkeletonRow } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -59,6 +60,9 @@ function avatarColor(name: string) {
 }
 
 export default function UsersPage() {
+  const authUser = useAuthStore((state) => state.user);
+  const isDepartmentHead = authUser?.role === 'Department Head';
+  const ownDepartmentId = authUser?.department?.id ?? '';
   const { hasPermission, isLoading: permissionsLoading } = usePermissions();
   const canViewUsers = hasPermission(PERMISSIONS.USERS_READ);
   const canCreateUsers = hasPermission(PERMISSIONS.USERS_CREATE);
@@ -108,6 +112,7 @@ export default function UsersPage() {
     queryFn: () => apiClient.get('/roles').then((r) => r.data),
     enabled: canCreateUsers || canEditUsers,
   });
+  const employeeRole = roles.find((role) => role.name === 'Employee');
 
   const { data: departments = [] } = useQuery<Department[]>({
     queryKey: ['departments'],
@@ -139,7 +144,12 @@ export default function UsersPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      roleId: isDepartmentHead ? employeeRole?._id ?? '' : '',
+      departmentId: isDepartmentHead ? ownDepartmentId : '',
+      reportsToId: isDepartmentHead ? authUser?.id ?? '' : '',
+    });
     setErr('');
     setFieldErrors({});
     setShowModal(true);
@@ -229,8 +239,9 @@ export default function UsersPage() {
           email: form.email.trim().toLowerCase(),
           phone: form.phone.trim() || undefined,
           password: form.password,
-          roleId: form.roleId,
-          departmentId: form.departmentId || undefined,
+          roleId: isDepartmentHead ? employeeRole?._id : form.roleId,
+          departmentId: isDepartmentHead ? ownDepartmentId : form.departmentId || undefined,
+          ...(isDepartmentHead ? { reportsToId: authUser?.id } : {}),
           preferredLanguage: form.preferredLanguage,
         });
       }
@@ -618,19 +629,27 @@ export default function UsersPage() {
 
                 <div>
                   <label className={labelCls}>Role *</label>
-                  <select value={form.roleId} onChange={(e) => set('roleId', e.target.value)} className={inputCls('roleId')}>
+                  {isDepartmentHead ? (
+                    <input value="Employee" readOnly className={inputCls('roleId')} />
+                  ) : <select value={form.roleId} onChange={(e) => set('roleId', e.target.value)} className={inputCls('roleId')}>
                     <option value="">Select role…</option>
                     {roles.map((r) => <option key={r._id} value={r._id}>{r.name}</option>)}
-                  </select>
+                  </select>}
                   {fieldErr('roleId')}
                 </div>
 
                 <div>
                   <label className={labelCls}>Department</label>
-                  <select value={form.departmentId} onChange={(e) => set('departmentId', e.target.value)} className={inputCls()}>
+                  {isDepartmentHead ? (
+                    <input
+                      value={authUser?.department?.name ?? ''}
+                      readOnly
+                      className={inputCls()}
+                    />
+                  ) : <select value={form.departmentId} onChange={(e) => set('departmentId', e.target.value)} className={inputCls()}>
                     <option value="">None</option>
                     {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
-                  </select>
+                  </select>}
                 </div>
               </div>
 

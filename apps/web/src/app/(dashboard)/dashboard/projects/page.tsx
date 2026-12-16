@@ -10,6 +10,7 @@ import { SkeletonRow } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Plus, X, FolderKanban, LayoutList, Columns3, Pencil, Trash2 } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
+import { useAuthStore } from '@/store/auth.store';
 
 interface Client { _id: string; name: string; isActive?: boolean; }
 interface Dept { _id: string; name: string; order: number; }
@@ -34,6 +35,7 @@ type FormState = typeof EMPTY_FORM;
 type ViewMode = 'list' | 'board';
 
 export default function ProjectsPage() {
+  const authUser = useAuthStore((s) => s.user);
   const { hasPermission } = usePermissions();
   const canCreateProject = hasPermission(PERMISSIONS.PROJECTS_CREATE);
   const canEditProject = hasPermission(PERMISSIONS.PROJECTS_EDIT);
@@ -58,7 +60,8 @@ export default function ProjectsPage() {
   const [deleteSaving, setDeleteSaving] = useState(false);
 
   const { data: projects = [], isLoading } = useQuery<Project[]>({
-    queryKey: ['projects'],
+    queryKey: ['projects', authUser?.id],
+    enabled: Boolean(authUser?.id),
     queryFn: () => apiClient.get('/projects').then((r) => r.data),
   });
 

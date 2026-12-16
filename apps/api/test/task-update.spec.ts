@@ -25,6 +25,10 @@ describe('Task updates', () => {
   const mockAccess = {
     assertAccess: jest.fn().mockResolvedValue(undefined),
     hasReadAll: jest.fn().mockReturnValue(false),
+    projectScopeFilter: jest.fn((actor: { _id: string; rolePermissions: string[] }) =>
+      actor.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL)
+        ? {}
+        : { assignedTeam: new Types.ObjectId(actor._id) }),
   };
 
   beforeEach(async () => {
@@ -123,6 +127,99 @@ describe('Task updates', () => {
       { title: 'Install tiles', departmentId, assignedToId },
       { _id: actorId, rolePermissions: [] },
     )).rejects.toThrow('task.assignee_not_in_project_department');
+
+    expect(mockTaskModel.create).not.toHaveBeenCalled();
+  });
+
+  it('uses Department Head department scope and filters assignees to that department and project', async () => {
+    const departmentId = new Types.ObjectId();
+    const teamIds = [new Types.ObjectId()];
+    const employees = [{ _id: teamIds[0], name: 'Department employee' }];
+    mockAccess.projectScopeFilter.mockReturnValue({
+      $or: [
+        { currentStage: departmentId },
+        { assignedTeam: new Types.ObjectId(actorId) },
+      ],
+    });
+    mockProjectModel.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue({ assignedTeam: teamIds }) }),
+    });
+    mockUserModel.find.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        sort: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(employees) }),
+      }),
+    });
+
+    await expect(service.findTaskAssignees(
+      projectId.toHexString(),
+      departmentId.toHexString(),
+      { _id: actorId, rolePermissions: [], roleName: 'Department Head', department: departmentId },
+    )).resolves.toEqual(employees);
+
+    expect(mockProjectModel.findOne).toHaveBeenCalledWith({
+      _id: projectId,
+      $or: [
+        { currentStage: departmentId },
+        { assignedTeam: new Types.ObjectId(actorId) },
+      ],
+    });
+    expect(mockUserModel.find).toHaveBeenCalledWith({
+      _id: { $in: teamIds },
+      department: departmentId,
+      isActive: true,
+    });
+  });
+
+  it('does not allow a Department Head to request employees from another department', async () => {
+    const ownDepartmentId = new Types.ObjectId();
+    const otherDepartmentId = new Types.ObjectId();
+
+    await expect(service.findTaskAssignees(
+      projectId.toHexString(),
+      otherDepartmentId.toHexString(),
+      { _id: actorId, rolePermissions: [], roleName: 'Department Head', department: ownDepartmentId },
+    )).rejects.toThrow('task.department_not_allowed');
+
+    expect(mockProjectModel.findOne).not.toHaveBeenCalled();
+    expect(mockUserModel.find).not.toHaveBeenCalled();
+  });
+
+  it('creates a Department Head task only for an active project member in their own department', async () => {
+    const departmentId = new Types.ObjectId();
+    const assignedToId = new Types.ObjectId();
+    mockProjectModel.findById.mockReturnValue({
+      select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue({ assignedTeam: [assignedToId] }) }),
+    });
+    mockUserModel.exists.mockResolvedValue({ _id: assignedToId });
+    mockTaskModel.create.mockResolvedValue({ _id: new Types.ObjectId() });
+
+    await service.create(
+      projectId.toHexString(),
+      { title: 'Measure room', departmentId: departmentId.toHexString(), assignedToId: assignedToId.toHexString() },
+      { _id: actorId, rolePermissions: [PERMISSIONS.TASKS_CREATE], roleName: 'Department Head', department: departmentId },
+    );
+
+    expect(mockAccess.assertAccess).toHaveBeenCalledWith(projectId.toHexString(), expect.objectContaining({
+      roleName: 'Department Head',
+      department: departmentId.toHexString(),
+    }));
+    expect(mockUserModel.exists).toHaveBeenCalledWith({
+      _id: assignedToId,
+      department: departmentId,
+      isActive: true,
+    });
+    expect(mockTaskModel.create).toHaveBeenCalled();
+  });
+
+  it('rejects a Department Head task assigned to another department', async () => {
+    const ownDepartmentId = new Types.ObjectId();
+    const otherDepartmentId = new Types.ObjectId();
+
+    await expect(service.create(
+      projectId.toHexString(),
+      { title: 'Measure room', departmentId: otherDepartmentId.toHexString(), assignedToId: new Types.ObjectId().toHexString() },
+      { _id: actorId, rolePermissions: [PERMISSIONS.TASKS_CREATE], roleName: 'Department Head', department: ownDepartmentId },
+    )).rejects.toThrow('task.department_not_allowed');
 
     expect(mockTaskModel.create).not.toHaveBeenCalled();
   });

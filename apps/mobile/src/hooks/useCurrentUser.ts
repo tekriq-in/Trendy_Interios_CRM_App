@@ -7,6 +7,7 @@ export interface CurrentUser {
   name: string;
   email: string;
   role: string;
+  departmentId: string | null;
   departmentName: string | null;
 }
 
@@ -23,6 +24,7 @@ export function useCurrentUser(): CurrentUser | null {
       name: p.name || p.email || '',
       email: p.email ?? '',
       role: p.role ?? '',
+      departmentId: p.department?.id ?? null,
       departmentName: p.department?.name ?? null,
     };
   }, [token]);

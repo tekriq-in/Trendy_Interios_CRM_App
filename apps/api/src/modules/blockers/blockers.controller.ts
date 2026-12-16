@@ -20,7 +20,7 @@ export class BlockersController {
   @Post()
   raise(
     @Body() dto: RaiseBlockerDto,
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string | null },
   ) {
     return this.service.raise(dto, actor);
   }

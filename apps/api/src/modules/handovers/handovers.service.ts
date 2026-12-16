@@ -57,7 +57,7 @@ export function assertValidRaiseInput(dto: {
 }
 
 /** The signed-in user. `department` comes from the user record (set by the JWT strategy). */
-export type HandoverActor = Actor & { department?: unknown };
+export type HandoverActor = Actor & { department?: Types.ObjectId | string | null };
 
 @Injectable()
 export class HandoversService {
@@ -194,7 +194,7 @@ export class HandoversService {
       notes?: string;
       clientRequestId?: string;
     },
-    actor: { _id: string; rolePermissions: string[] },
+    actor: HandoverActor,
   ) {
     if (!actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_RAISE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
@@ -214,6 +214,8 @@ export class HandoversService {
       throw new BadRequestException('handover.proof_required');
     }
 
+    await this.projectsService.assertHandoverTaskCompletion(dto.projectId, actor);
+
     let handover: HandoverDocument;
     try {
       handover = await this.handoverModel.create({
@@ -225,6 +227,7 @@ export class HandoversService {
         clientRequestId: dto.clientRequestId,
         notes: dto.notes,
         status: 'draft',
+        stageAdvanceRequest: actor.roleName === 'Employee' || actor.roleName === 'Department Head',
         createdBy: new Types.ObjectId(actor._id),
       });
     } catch (error) {
@@ -356,6 +359,8 @@ export class HandoversService {
       }
     }
 
+    await this.projectsService.assertHandoverTaskCompletion(dto.projectId, actor);
+
     const autoApproved =
       actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_CONFIRM_FROM) &&
       actor.rolePermissions.includes(PERMISSIONS.PROJECTS_ADVANCE_STAGE);
@@ -371,6 +376,7 @@ export class HandoversService {
       clientRequestId: dto.clientRequestId,
       notes: dto.notes,
       status: autoApproved ? 'accepted' : 'draft',
+      stageAdvanceRequest: actor.roleName === 'Employee' || actor.roleName === 'Department Head',
       createdBy: actorId,
     });
 

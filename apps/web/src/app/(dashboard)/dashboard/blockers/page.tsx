@@ -11,10 +11,12 @@ import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SkeletonRow } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { useAuthStore } from '@/store/auth.store';
 
 type BlockerPopulated = Blocker & {
   project?: { _id: string; title: string };
   raisedBy?: { name: string };
+  resolver?: { _id: string; name: string } | string;
 };
 
 interface Project { _id: string; title: string; }
@@ -40,6 +42,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 const inputCls = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-shadow';
 
 export default function BlockersPage() {
+  const currentUserId = useAuthStore((state) => state.user?.id);
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<RaiseForm>(EMPTY_FORM);
@@ -226,7 +229,7 @@ export default function BlockersPage() {
                         Trigger SLA
                       </button>
                     )}
-                    {(b.status === 'open' || b.status === 'sla_triggered') && (
+                    {(b.status === 'open' || b.status === 'sla_triggered') && currentUserId && String(typeof b.resolver === 'object' ? b.resolver?._id : b.resolver ?? '') === currentUserId && (
                       <button
                         onClick={() => resolve.mutate(b._id)}
                         disabled={resolve.isPending}

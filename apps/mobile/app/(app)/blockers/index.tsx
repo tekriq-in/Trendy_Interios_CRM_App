@@ -2,6 +2,7 @@ import { Alert, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-n
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useSelector } from 'react-redux';
 import { PERMISSIONS } from '@ti/shared';
 import { api, describeApiError } from '../../../src/services/api';
 import { usePermissions } from '../../../src/hooks/usePermissions';
@@ -9,6 +10,7 @@ import { Toast, useToast } from '../../../src/components/Toast';
 import { Badge, Button, Card, Chip, EmptyState, ErrorState, HeaderIconButton, ScreenHeader } from '../../../src/components/ui';
 import { RaiseBlockerSheet } from '../../../src/components/project/RaiseBlockerSheet';
 import { colors, font, spacing, type Tone } from '../../../src/theme';
+import type { RootState } from '../../../src/store';
 
 interface BlockerRow {
   _id: string;
@@ -18,6 +20,7 @@ interface BlockerRow {
   status: string;
   project?: { _id?: string; title?: string };
   raisedBy?: { name?: string; role?: string | { name?: string } };
+  resolver?: { _id?: string; name?: string } | string;
   createdAt?: string;
 }
 type Filter = 'open' | 'sla_triggered' | 'resolved' | 'all';
@@ -39,6 +42,7 @@ export default function BlockersScreen() {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const { toast, show: showToast, hide: hideToast } = useToast();
+  const currentUserId = useSelector((state: RootState) => state.auth.userId);
 
   const [items, setItems] = useState<BlockerRow[]>([]);
   const [projects, setProjects] = useState<{ _id: string; title: string }[]>([]);
@@ -163,14 +167,14 @@ export default function BlockersScreen() {
                 {[raisedByLabel(item.raisedBy) ? t('blockers.raisedBy', { name: raisedByLabel(item.raisedBy) }) : null, fmt(item.createdAt)].filter(Boolean).join('  ·  ')}
               </Text>
 
-              {item.status !== 'resolved' && (can(PERMISSIONS.BLOCKERS_RESOLVE) || (item.status === 'open' && can(PERMISSIONS.BLOCKERS_TRIGGER_SLA))) ? (
+              {item.status !== 'resolved' && (String(typeof item.resolver === 'object' ? item.resolver?._id : item.resolver ?? '') === currentUserId || (item.status === 'open' && can(PERMISSIONS.BLOCKERS_TRIGGER_SLA))) ? (
                 <View style={styles.actions}>
                   {item.status === 'open' && can(PERMISSIONS.BLOCKERS_TRIGGER_SLA) ? (
                     <View style={styles.flex}>
                       <Button label={t('blockers.triggerSla')} variant="secondary" icon="alarm" onPress={() => confirmEscalate(item)} disabled={busyId === item._id} />
                     </View>
                   ) : null}
-                  {can(PERMISSIONS.BLOCKERS_RESOLVE) ? (
+                  {String(typeof item.resolver === 'object' ? item.resolver?._id : item.resolver ?? '') === currentUserId ? (
                     <View style={styles.flex}>
                       <Button label={t('blockers.resolve')} icon="checkmark" onPress={() => act(item, 'resolve')} loading={busyId === item._id} />
                     </View>

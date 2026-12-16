@@ -48,9 +48,6 @@ export class Handover {
 
   @Prop({ trim: true })
   notes: string;
-
-  @Prop({ trim: true })
-  clientRequestId?: string;
 }
 
 export const HandoverSchema = SchemaFactory.createForClass(Handover);

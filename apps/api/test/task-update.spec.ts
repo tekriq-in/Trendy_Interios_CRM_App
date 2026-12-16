@@ -25,7 +25,7 @@ describe('Task updates', () => {
   const mockAccess = {
     assertAccess: jest.fn().mockResolvedValue(undefined),
     hasReadAll: jest.fn().mockReturnValue(false),
-    projectScopeFilter: jest.fn((actor: { _id: string; rolePermissions: string[] }) =>
+    projectScopeFilter: jest.fn((actor: { _id: string; rolePermissions: string[] }): Record<string, unknown> =>
       actor.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL)
         ? {}
         : { assignedTeam: new Types.ObjectId(actor._id) }),

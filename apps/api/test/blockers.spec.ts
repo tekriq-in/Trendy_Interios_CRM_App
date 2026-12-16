@@ -11,6 +11,8 @@ const mockBlockerModel = {
   find: jest.fn(),
   findById: jest.fn(),
   findByIdAndUpdate: jest.fn(),
+  create: jest.fn(),
+  findOne: jest.fn(),
 };
 
 const mockProjectModel = {

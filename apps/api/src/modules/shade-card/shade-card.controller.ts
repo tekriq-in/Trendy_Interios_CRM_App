@@ -76,7 +76,7 @@ export class ShadeCardController {
   @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
   workflow(
     @Param('projectId') projectId: string,
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: ShadeActor,
   ) {
     return this.service.getWorkflow(projectId, actor);
   }
@@ -85,7 +85,7 @@ export class ShadeCardController {
   @RequirePermissions(PERMISSIONS.PURCHASE_ITEMS_ADD)
   submitMdReview(
     @Param('projectId') projectId: string,
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: ShadeActor,
   ) {
     return this.service.submitMdReview(projectId, actor);
   }

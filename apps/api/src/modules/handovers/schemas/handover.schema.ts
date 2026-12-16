@@ -48,7 +48,6 @@ export class Handover {
 
   @Prop({ trim: true })
   notes: string;
-
 }
 
 export const HandoverSchema = SchemaFactory.createForClass(Handover);

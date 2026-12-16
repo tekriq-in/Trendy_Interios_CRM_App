@@ -34,6 +34,7 @@ function makeService(taskExists: unknown = null) {
     projectModel as never,
     taskModel as never,
     userModel as never,
+    {} as never,
     activityLog as never,
     { emit: jest.fn() } as never,
     {} as never,

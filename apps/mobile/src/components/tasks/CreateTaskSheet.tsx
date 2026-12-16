@@ -36,7 +36,7 @@ export function dueDate(choice: DueChoice): string | undefined {
   const days = { today: 0, tomorrow: 1, in3: 3, week: 7 }[choice];
   const d = new Date();
   d.setDate(d.getDate() + days);
-  d.setHours(18, 0, 0, 0); // end of the working day, local time
+  d.setHours(18, 0, 0, 0);
   return d.toISOString();
 }
 

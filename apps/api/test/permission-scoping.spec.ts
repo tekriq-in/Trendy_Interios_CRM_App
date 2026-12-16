@@ -36,6 +36,7 @@ const mockProjectModel = {
 
 const mockUserModel = {
   find: jest.fn().mockReturnValue({
+    populate: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
     lean: jest.fn().mockResolvedValue([]),
   }),
@@ -56,11 +57,17 @@ describe('Permission Scoping — Employee project isolation', () => {
         { provide: getModelToken('Project'), useValue: mockProjectModel },
         { provide: getModelToken('Task'), useValue: { findOne: jest.fn() } },
         { provide: getModelToken('User'), useValue: mockUserModel },
+        { provide: getModelToken('Role'), useValue: { findOne: jest.fn() } },
         { provide: ActivityLogService, useValue: mockActivityLog },
         { provide: EventEmitter2, useValue: mockEventEmitter },
         { provide: ChatGroupsService, useValue: mockChatGroups },
         { provide: HandoversService, useValue: mockHandovers },
-        { provide: ProjectAccessService, useValue: { assertAccess: jest.fn().mockResolvedValue(undefined) } },
+        { provide: ProjectAccessService, useValue: {
+          assertAccess: jest.fn().mockResolvedValue(undefined),
+          projectScopeFilter: jest.fn((actor: { rolePermissions: string[]; _id: string }): Record<string, unknown> =>
+            actor.rolePermissions.includes('projects:read_all') ? {} : { assignedTeam: new Types.ObjectId(actor._id) },
+          ),
+        } },
       ],
     }).compile();
 

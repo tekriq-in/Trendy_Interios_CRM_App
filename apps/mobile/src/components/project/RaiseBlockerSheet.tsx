@@ -63,12 +63,12 @@ export function RaiseBlockerSheet({ visible, onClose, projectId, projects = NO_P
     setSubmitting(true);
     setError('');
     const data = {
-        projectId: targetId,
-        title: title.trim(),
-        description: description.trim() || undefined,
-        type,
-        clientRequestId: createRequestId(),
-      };
+      projectId: targetId,
+      title: title.trim(),
+      description: description.trim() || undefined,
+      type,
+      clientRequestId: createRequestId(),
+    };
     try {
       const connection = await NetInfo.fetch();
       if (connection.isConnected === false || connection.isInternetReachable === false) {

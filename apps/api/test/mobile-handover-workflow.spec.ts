@@ -6,11 +6,12 @@ import { ProjectsService } from '../src/modules/projects/projects.service';
 import { Project, ProjectDocument } from '../src/modules/projects/schemas/project.schema';
 import { Task } from '../src/modules/tasks/schemas/task.schema';
 import { User } from '../src/modules/users/schemas/user.schema';
+import { Role } from '../src/modules/roles/schemas/role.schema';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 import { ChatGroupsService } from '../src/modules/chat-groups/chat-groups.service';
 import { HandoversService } from '../src/modules/handovers/handovers.service';
-import { PERMISSIONS } from '@ti/shared';
 import { ProjectAccessService } from '../src/common/access/project-access.service';
+import { PERMISSIONS } from '@ti/shared';
 
 describe('Mobile handover workflow', () => {
   let service: ProjectsService;
@@ -47,6 +48,7 @@ describe('Mobile handover workflow', () => {
       stageHistory: [{ stage: fromStageId, enteredAt: new Date() }],
       stageWeights: new Map(),
       progressPct: 0,
+      assignedTeam: [],
       save: jest.fn().mockResolvedValue(undefined),
     } as unknown as ProjectDocument;
 
@@ -96,6 +98,7 @@ describe('Mobile handover workflow', () => {
         { provide: getModelToken(Project.name), useValue: projectModel },
         { provide: getModelToken(Task.name), useValue: taskModel },
         { provide: getModelToken(User.name), useValue: {} },
+        { provide: getModelToken(Role.name), useValue: { findOne: jest.fn().mockReturnValue({ select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(null) }) }) } },
         { provide: ActivityLogService, useValue: { record: jest.fn() } },
         { provide: EventEmitter2, useValue: eventEmitter },
         { provide: ChatGroupsService, useValue: {} },

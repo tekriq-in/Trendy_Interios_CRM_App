@@ -98,7 +98,7 @@ export class ShadeCardService implements OnModuleInit {
   }
 
   /**
-   * Every public method below checks the caller may see the project first. The
+   * Every public method checks the caller may see the project first. The
    * shade-card routes had no project check at all, so an Employee could read,
    * add, edit, delete, reorder and even SEND (to the client) another project's card.
    */
@@ -157,11 +157,8 @@ export class ShadeCardService implements OnModuleInit {
   }
 
   async suggestions(q: string, field: 'codeName' | 'area' | 'units') {
-    // Escape: a raw user string like "(a+)+" is a catastrophic-backtracking
-    // pattern (same ReDoS class as VULN-001 in the clients search).
     const regex = new RegExp(q.slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     if (field === 'codeName') {
-      // Return value + photoUrl so the UI can pre-fill the swatch photo
       const results = await this.model.aggregate([
         { $match: { codeName: regex } },
         { $sort: { createdAt: -1 } },
@@ -184,14 +181,13 @@ export class ShadeCardService implements OnModuleInit {
       ]);
       return results.map((r: { _id: string }) => ({ value: r._id, photoUrl: null }));
     }
-    // area — simple distinct
     const values: string[] = await this.model.distinct(field, { [field]: regex });
     return values.slice(0, 10).map((v) => ({ value: v, photoUrl: null }));
   }
 
   async getWorkflow(projectId: string, actor: Actor) {
     await this.access.assertAccess(projectId, actor);
-    const entries = await this.findByProject(projectId, actor);
+    const entries = await this.loadEntries(projectId);
     const md = await this.latestApproval(projectId, SHADE_CARD_MD_KIND);
     const customer = await this.latestApproval(projectId, SHADE_CARD_CUSTOMER_KIND);
     return {
@@ -203,12 +199,10 @@ export class ShadeCardService implements OnModuleInit {
     };
   }
 
-  /**
-   * Designer submits material selection for MD review. Never contacts the customer.
-   */
+  /** Designer submits material selection for MD review. Never contacts the customer. */
   async submitMdReview(projectId: string, actor: Actor) {
     await this.access.assertAccess(projectId, actor);
-    const entries = await this.findByProject(projectId, actor);
+    const entries = await this.loadEntries(projectId);
     if (entries.length === 0) {
       throw new BadRequestException('shade_card.no_entries');
     }
@@ -256,7 +250,7 @@ export class ShadeCardService implements OnModuleInit {
 
   async sendApproval(projectId: string, actor: Actor) {
     await this.access.assertAccess(projectId, actor);
-    const entries = await this.findByProject(projectId, actor);
+    const entries = await this.loadEntries(projectId);
     if (entries.length === 0) {
       throw new BadRequestException('shade_card.no_entries');
     }
@@ -284,11 +278,9 @@ export class ShadeCardService implements OnModuleInit {
 
     const client = project.client as unknown as { name: string; phone?: string };
 
-    // One card per project: every send is a new revision. Entries not sent before go out in it.
     const revision = (project.shadeCardRevision ?? 0) + 1;
     const newEntries = entries.filter((e) => e.revision == null).length;
 
-    // Generate PDF
     const pdfBuffer = await this.pdfService.generate(
       { title: project.title, clientName: client?.name, revision },
       entries.map((e) => ({
@@ -302,17 +294,14 @@ export class ShadeCardService implements OnModuleInit {
       })),
     );
 
-    // Upload to drive to get a public URL
     const fileName = `Material_Approval_Sheet_${safeFileSegment(project.title)}_R${revision}_${Date.now()}.pdf`;
     const uploaded = await this.drive.uploadFile(pdfBuffer, fileName, 'application/pdf', 'shade-cards');
 
-    // Send via WhatsApp if client has a phone number
     if (client?.phone) {
       const caption = `Dear ${client.name}, please find the Material Approval Sheet (Revision R${revision}) for your project "${project.title}". Kindly review and confirm your approval.`;
       await this.whatsapp.sendDocument(client.phone, uploaded.webViewLink, fileName, caption);
     }
 
-    // Sent — stamp the revision on the new entries and on the project
     await this.model.updateMany(
       { project: new Types.ObjectId(projectId), revision: { $exists: false } },
       { $set: { revision } },
@@ -354,6 +343,26 @@ export class ShadeCardService implements OnModuleInit {
     throw new BadRequestException('shade_card.customer_approval_required');
   }
 
+  async reorder(projectId: string, orderedIds: string[], actor: Actor) {
+    if (
+      !Types.ObjectId.isValid(projectId) ||
+      !Array.isArray(orderedIds) ||
+      !orderedIds.every((id) => typeof id === 'string' && Types.ObjectId.isValid(id))
+    ) {
+      throw new BadRequestException('validation.invalid_id');
+    }
+    await this.access.assertAccess(projectId, actor);
+    await Promise.all(
+      orderedIds.map((id, idx) =>
+        this.model.updateOne(
+          { _id: id, project: new Types.ObjectId(projectId) },
+          { slNo: idx + 1 },
+        ),
+      ),
+    );
+    return this.loadEntries(projectId);
+  }
+
   private async latestApproval(projectId: string, kind: string): Promise<ApprovalLean | null> {
     return this.approvalModel
       .findOne({ project: new Types.ObjectId(projectId), kind })
@@ -372,11 +381,7 @@ export class ShadeCardService implements OnModuleInit {
     };
   }
 
-  private canSubmitMd(
-    entryCount: number,
-    md: ApprovalLean | null,
-    customer: ApprovalLean | null,
-  ) {
+  private canSubmitMd(entryCount: number, md: ApprovalLean | null, customer: ApprovalLean | null) {
     if (entryCount === 0) return false;
     if (md?.status === 'pending') return false;
     if (customer?.status === 'pending') return false;
@@ -394,26 +399,4 @@ export class ShadeCardService implements OnModuleInit {
     return customer.status === 'rejected' || mdAt > customerAt;
   }
 
-  async reorder(projectId: string, orderedIds: string[], actor: Actor) {
-    if (
-      !Types.ObjectId.isValid(projectId) ||
-      !Array.isArray(orderedIds) ||
-      !orderedIds.every((id) => typeof id === 'string' && Types.ObjectId.isValid(id))
-    ) {
-      throw new BadRequestException('validation.invalid_id');
-    }
-    await this.access.assertAccess(projectId, actor);
-    // Scope every update to this project. Previously the entry ids were updated
-    // wherever they lived, so a caller could renumber another project's shade
-    // card by passing its entry ids under their own project's URL.
-    await Promise.all(
-      orderedIds.map((id, idx) =>
-        this.model.updateOne(
-          { _id: id, project: new Types.ObjectId(projectId) },
-          { slNo: idx + 1 },
-        ),
-      ),
-    );
-    return this.loadEntries(projectId);
-  }
 }

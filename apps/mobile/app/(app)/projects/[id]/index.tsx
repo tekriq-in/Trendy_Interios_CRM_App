@@ -1,5 +1,5 @@
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useTranslation } from 'react-i18next';
@@ -7,9 +7,10 @@ import { useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import { PERMISSIONS } from '@ti/shared';
-import { api, describeHandoverApiError } from '../../../../src/services/api';
+import { api, describeApiError, describeHandoverApiError } from '../../../../src/services/api';
 import { usePermissions } from '../../../../src/hooks/usePermissions';
 import { useCurrentUser } from '../../../../src/hooks/useCurrentUser';
+import { useSocket } from '../../../../src/context/socket.context';
 import { useTaskActions } from '../../../../src/hooks/useTaskActions';
 import { Toast, useToast } from '../../../../src/components/Toast';
 import { Badge, Button, Card, ErrorState, ProgressBar, ScreenHeader } from '../../../../src/components/ui';
@@ -62,12 +63,14 @@ function displayFileName(fileName: string): string {
   }
 }
 
+
 export default function ProjectDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const currentUser = useCurrentUser();
   const { toast, show: showToast, hide: hideToast } = useToast();
+  const { joinProject, leaveProject, onProjectStageChanged } = useSocket();
   const pendingHandoverCount = useSelector((state: RootState) =>
     state.offlineQueue.queue.filter((item) => item.type === 'handover_create' && item.payload.projectId === id).length,
   );
@@ -94,6 +97,7 @@ export default function ProjectDetailScreen() {
   const [editingTask, setEditingTask] = useState<TaskRow | null>(null);
   const [photoTarget, setPhotoTarget] = useState<{ taskId?: string } | null>(null);
   const [rejecting, setRejecting] = useState<HandoverRow | null>(null);
+  const [advancingStage, setAdvancingStage] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -126,6 +130,22 @@ export default function ProjectDetailScreen() {
       void load();
     }, [load]),
   );
+
+  // Join the project room for real-time stage change notifications
+  useEffect(() => {
+    if (!id) return;
+    joinProject(id);
+    const off = onProjectStageChanged((payload) => {
+      if (payload.projectId === id) {
+        void load();
+        showToast(t('project.stageAdvanced'), 'success');
+      }
+    });
+    return () => {
+      leaveProject(id);
+      off();
+    };
+  }, [id, joinProject, leaveProject, onProjectStageChanged, load, showToast, t]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -163,6 +183,26 @@ export default function ProjectDetailScreen() {
     onReload: () => void load(),
     notify: showToast,
   });
+
+  // ---- stage advance ------------------------------------------------------
+
+  async function requestAdvanceStage() {
+    if (!nextStage) return;
+    setAdvancingStage(true);
+    try {
+      const res = await api.patch<{ pending?: boolean; success?: boolean }>(`/projects/${id}/advance`, { nextStageId: nextStage._id });
+      if (res.data.pending) {
+        showToast(t('project.advancePending'), 'info');
+      } else {
+        showToast(t('project.stageAdvanced'), 'success');
+        void load();
+      }
+    } catch (err) {
+      showToast(describeApiError(err, t('common.checkConnection')), 'error');
+    } finally {
+      setAdvancingStage(false);
+    }
+  }
 
   // ---- handover actions ---------------------------------------------------
 
@@ -229,6 +269,8 @@ export default function ProjectDetailScreen() {
   const canManageDepartmentTeam = currentUser?.role === 'Department Head'
     && Boolean(currentUser.departmentId)
     && can(PERMISSIONS.PROJECTS_READ_OWN);
+  const canAdvanceStage = can(PERMISSIONS.PROJECTS_ADVANCE_STAGE) && !!nextStage;
+  const canAdvanceDirect = can(PERMISSIONS.APPROVALS_DECIDE) && canAdvanceStage;
 
   function memberDepartmentId(member: TeamMember) {
     return typeof member.department === 'object' && member.department
@@ -312,6 +354,7 @@ export default function ProjectDetailScreen() {
           </Card>
         ) : null}
 
+
         {/* Keep queued photos near the top so they are visible after capture. */}
         <PendingPhotos projectId={id} />
 
@@ -330,6 +373,15 @@ export default function ProjectDetailScreen() {
           {canRaiseBlocker ? <Action icon="warning" label={t('project.raiseBlocker')} onPress={() => setShowBlocker(true)} tone="danger" /> : null}
           <Action icon="chatbubbles" label={t('project.chat')} onPress={() => router.push(`/projects/${id}/chat` as never)} />
           <Action icon="cart" label={t('project.items')} onPress={() => router.push(`/projects/${id}/purchase-items` as never)} />
+          {canAdvanceStage ? (
+            <Action
+              icon="arrow-forward-circle"
+              label={canAdvanceDirect ? `${t('project.advanceTo')} ${nextStage?.name ?? ''}` : t('project.requestAdvance')}
+              onPress={requestAdvanceStage}
+              busy={advancingStage}
+              tone={canAdvanceDirect ? 'primary' : 'info'}
+            />
+          ) : null}
         </View>
 
         {/* Tasks */}
@@ -523,19 +575,21 @@ function Action({
   label,
   onPress,
   tone = 'primary',
+  busy = false,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
-  tone?: 'primary' | 'danger';
+  tone?: 'primary' | 'danger' | 'info';
+  busy?: boolean;
 }) {
-  const fg = tone === 'danger' ? colors.danger : colors.primary;
-  const bg = tone === 'danger' ? colors.dangerSoft : colors.primarySoft;
+  const fg = tone === 'danger' ? colors.danger : tone === 'info' ? '#d97706' : colors.primary;
+  const bg = tone === 'danger' ? colors.dangerSoft : tone === 'info' ? '#fffbeb' : colors.primarySoft;
   return (
     <View style={styles.actionCell}>
-      <Card onPress={onPress} accessibilityLabel={label} style={styles.action}>
+      <Card onPress={busy ? undefined : onPress} accessibilityLabel={label} style={[styles.action, busy && { opacity: 0.6 }]}>
         <View style={[styles.actionIcon, { backgroundColor: bg }]}>
-          <Ionicons name={icon} size={26} color={fg} />
+          <Ionicons name={busy ? 'time-outline' : icon} size={26} color={fg} />
         </View>
         <Text style={styles.actionLabel} numberOfLines={2}>{label}</Text>
       </Card>

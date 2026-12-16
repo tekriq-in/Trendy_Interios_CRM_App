@@ -60,8 +60,8 @@ async function send(action: QueuedAction): Promise<void> {
         store.dispatch(updatePayload({ id: action.id, payload: { proofFileIds: [...proofFileIds] } }));
       }
 
-      const { proofPhotos: _proofPhotos, proofFileIds: _proofFileIds, ...handover } = action.payload;
-      await api.post('/handovers', { ...handover, proofFileIds });
+      const { projectId: _projectId, proofPhotos: _proofPhotos, proofFileIds: _proofFileIds, ...handover } = action.payload;
+      await api.post(`/projects/${projectId}/mobile-handovers`, { ...handover, proofFileIds });
       break;
     }
     case 'document_upload': {

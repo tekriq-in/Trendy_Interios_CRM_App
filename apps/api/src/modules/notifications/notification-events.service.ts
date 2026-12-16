@@ -43,6 +43,7 @@ export class NotificationEventsService {
         drawing: 'Drawing',
         shade_card: 'Material Selection (MD)',
         shade_card_customer: 'Customer Material Approval',
+        stage_advance: 'Stage Advance',
       };
 
       await this.notifications.sendToMany(

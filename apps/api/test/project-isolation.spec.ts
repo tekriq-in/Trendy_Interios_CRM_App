@@ -29,11 +29,13 @@ const deny = () => ({
   assertAccess: jest.fn().mockRejectedValue(new NotFoundException('project.not_found')),
   visibleProjectIds: jest.fn().mockResolvedValue([]),
   hasReadAll: jest.fn().mockReturnValue(false),
+  projectScopeFilter: jest.fn().mockReturnValue({ assignedTeam: 'mock' }),
 });
 const allow = () => ({
   assertAccess: jest.fn().mockResolvedValue(undefined),
   visibleProjectIds: jest.fn().mockResolvedValue(null),
   hasReadAll: jest.fn().mockReturnValue(true),
+  projectScopeFilter: jest.fn().mockReturnValue({}),
 });
 
 // ───────────────────────── ProjectAccessService ─────────────────────────
@@ -99,6 +101,8 @@ describe('TasksService project isolation', () => {
       providers: [
         TasksService,
         { provide: getModelToken('Task'), useValue: taskModel },
+        { provide: getModelToken('Project'), useValue: { findById: jest.fn(), findOne: jest.fn() } },
+        { provide: getModelToken('User'), useValue: { find: jest.fn(), exists: jest.fn() } },
         { provide: ActivityLogService, useValue: { record: jest.fn() } },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
         { provide: ProjectAccessService, useValue: access },
@@ -302,6 +306,12 @@ describe('BlockersService project isolation', () => {
         BlockersService,
         { provide: getModelToken('Blocker'), useValue: blockerModel },
         { provide: getModelToken('Project'), useValue: { find: jest.fn() } },
+        { provide: getModelToken('User'), useValue: {
+            find: jest.fn(),
+            findById: jest.fn().mockReturnValue({ select: jest.fn().mockReturnThis(), populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) }),
+            findOne: jest.fn().mockReturnValue({ select: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) }),
+          } },
+        { provide: getModelToken('Role'), useValue: { findOne: jest.fn() } },
         { provide: ActivityLogService, useValue: { record: jest.fn() } },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
         { provide: ProjectAccessService, useValue: access },
@@ -324,9 +334,10 @@ describe('BlockersService project isolation', () => {
   });
 
   it('refuses to resolve a blocker of another project', async () => {
+    // existing() returns no resolver/raisedBy → findNextAuthority returns undefined → not_assigned_to_resolver
     blockerModel.findById.mockReturnValue(existing());
     const service = await build(deny());
-    await expect(service.resolve(id().toHexString(), manager)).rejects.toThrow('project.not_found');
+    await expect(service.resolve(id().toHexString(), manager)).rejects.toThrow('blocker.not_assigned_to_resolver');
     expect(blockerModel.findByIdAndUpdate).not.toHaveBeenCalled();
   });
 
@@ -343,8 +354,12 @@ describe('BlockersService project isolation', () => {
     await expect(service.resolve(id().toHexString(), manager)).rejects.toThrow('blocker.not_found');
   });
 
-  it('still resolves a blocker the user can see', async () => {
-    blockerModel.findById.mockReturnValue(existing());
+  it('still resolves a blocker when the user is the designated resolver', async () => {
+    const managerId = new Types.ObjectId(manager._id);
+    blockerModel.findById.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue({ project: id(), resolver: managerId, status: 'open' }),
+    });
     blockerModel.findByIdAndUpdate.mockResolvedValue({ _id: id() });
     const service = await build(allow());
     await service.resolve(id().toHexString(), manager);

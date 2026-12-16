@@ -11,7 +11,12 @@ import { Handover, HandoverDocument } from '../handovers/schemas/handover.schema
 import { PERMISSIONS } from '@ti/shared';
 
 type ActivityPeriod = { from?: string; to?: string };
-type DashboardActor = { _id: string; rolePermissions: string[] };
+type DashboardActor = {
+  _id: string;
+  rolePermissions: string[];
+  roleName?: string;
+  department?: Types.ObjectId | string | null;
+};
 
 @Injectable()
 export class DashboardService {
@@ -210,9 +215,26 @@ export class DashboardService {
   }
 
   async getBlockersSummary(period: ActivityPeriod, actor: DashboardActor) {
-    const projectIds = await this.getProjectIds(period, actor);
     const filter: Record<string, unknown> = { status: { $in: ['open', 'sla_triggered'] } };
-    if (projectIds) filter.project = { $in: projectIds };
+    if (
+      !actor.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL) &&
+      actor.roleName === 'Department Head' &&
+      actor.department &&
+      Types.ObjectId.isValid(String(actor.department))
+    ) {
+      const employees = await this.userModel
+        .find({ department: new Types.ObjectId(String(actor.department)) })
+        .select('_id')
+        .lean();
+      const employeeIds = employees.map((employee) => employee._id);
+      if (employeeIds.length === 0) return [];
+      filter.raisedBy = { $in: employeeIds };
+      const dateRange = this.getActivityRange(period);
+      if (dateRange) filter.createdAt = dateRange;
+    } else {
+      const projectIds = await this.getProjectIds(period, actor);
+      if (projectIds) filter.project = { $in: projectIds };
+    }
 
     return this.blockerModel
       .find(filter)

@@ -574,7 +574,7 @@ export default function ChatPage() {
     }
   };
 
-  const renderMediaPreview = (msg: ChatMessage) => {
+  const renderMediaPreview = (msg: ChatMessage, isOwn: boolean) => {
     if (!msg.mediaUrl) return null;
     if (msg.mediaType === 'image') {
       return (
@@ -599,9 +599,10 @@ export default function ChatPage() {
         href={msg.mediaUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-1 inline-flex items-center gap-1 text-xs text-indigo-600 underline"
+        className={`mt-1 inline-flex max-w-full items-start gap-1 text-xs underline ${isOwn ? 'text-white' : 'text-indigo-600'}`}
       >
-        <Paperclip className="w-3 h-3" /> {msg.body}
+        <Paperclip className="mt-0.5 h-3 w-3 shrink-0" />
+        <span className="min-w-0 break-all">{msg.attachments?.[0]?.fileName || msg.body || msg.mediaUrl.split('/').pop()}</span>
       </a>
     );
   };
@@ -867,7 +868,7 @@ export default function ChatPage() {
                     ) : msg.isDeleted ? (
                       <p className={`text-sm italic ${mine ? 'text-indigo-200' : 'text-gray-400'}`}>Message deleted</p>
                     ) : msg.mediaType ? (
-                      <div>{renderMediaPreview(msg)}</div>
+                      <div>{renderMediaPreview(msg, mine)}</div>
                     ) : (
                       <div className={`text-sm ${mine ? 'text-white' : 'text-gray-800'}`}>
                         {renderBody(msg)}

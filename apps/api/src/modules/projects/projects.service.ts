@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   forwardRef,
@@ -39,11 +40,8 @@ export class ProjectsService {
     private access: ProjectAccessService,
   ) {}
 
-  async findAll(user: { _id: string; rolePermissions: string[] }) {
-    const hasReadAll = user.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL);
-    const filter = hasReadAll
-      ? {}
-      : { assignedTeam: new Types.ObjectId(user._id) };
+  async findAll(user: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null }) {
+    const filter = this.access.projectScopeFilter(user);
 
     const projects = await this.projectModel
       .find(filter)
@@ -61,12 +59,11 @@ export class ProjectsService {
     return this.populateTeams(withProgress);
   }
 
-  async findById(id: string, user: { _id: string; rolePermissions: string[] }) {
-    const hasReadAll = user.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL);
-    const filter: Record<string, unknown> = { _id: new Types.ObjectId(id) };
-    if (!hasReadAll) {
-      filter.assignedTeam = new Types.ObjectId(user._id);
-    }
+  async findById(id: string, user: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null }) {
+    const filter: Record<string, unknown> = {
+      _id: new Types.ObjectId(id),
+      ...this.access.projectScopeFilter(user),
+    };
 
     const project = await this.projectModel
       .findOne(filter)
@@ -91,6 +88,7 @@ export class ProjectsService {
 
     const users = await this.userModel
       .find({ _id: { $in: uniqueIds.map((id) => new Types.ObjectId(id)) } })
+      .populate('department', 'name')
       .select('name email department role')
       .lean();
 
@@ -102,6 +100,99 @@ export class ProjectsService {
         (id) => userMap.get(String(id)) ?? { _id: String(id) },
       ),
     }));
+  }
+
+  async getTeamCandidates(
+    projectId: string,
+    actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string | null },
+  ) {
+    const canManageTeam = actor.roleName === 'Department Head'
+      ? actor.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_OWN)
+      : actor.rolePermissions.includes(PERMISSIONS.PROJECTS_EDIT);
+    if (!canManageTeam) throw new ForbiddenException('auth.insufficient_permissions');
+    await this.access.assertAccess(projectId, actor);
+    const project = await this.projectModel.findById(projectId).select('assignedTeam').lean() as { assignedTeam?: Types.ObjectId[] } | null;
+    if (!project) throw new NotFoundException('project.not_found');
+
+    const filter: Record<string, unknown> = {};
+    if (actor.roleName === 'Department Head') {
+      if (!actor.department || !Types.ObjectId.isValid(String(actor.department))) return [];
+      const ownDepartment = new Types.ObjectId(String(actor.department));
+      const assignedIds = project.assignedTeam ?? [];
+      filter.department = ownDepartment;
+      filter.$or = [
+        { isActive: true },
+        ...(assignedIds.length > 0 ? [{ _id: { $in: assignedIds } }] : []),
+      ];
+    } else {
+      filter.isActive = true;
+    }
+    return this.userModel
+      .find(filter)
+      .populate('department', 'name')
+      .select('_id name email department isActive')
+      .sort({ name: 1 })
+      .lean();
+  }
+
+  async updateTeam(
+    projectId: string,
+    requestedIds: string[],
+    actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string | null },
+  ) {
+    const canManageTeam = actor.roleName === 'Department Head'
+      ? actor.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_OWN)
+      : actor.rolePermissions.includes(PERMISSIONS.PROJECTS_EDIT);
+    if (!canManageTeam) {
+      throw new ForbiddenException('auth.insufficient_permissions');
+    }
+    await this.access.assertAccess(projectId, actor);
+    const project = await this.projectModel.findById(projectId).select('assignedTeam title').lean() as {
+      assignedTeam?: Types.ObjectId[];
+      title?: string;
+    } | null;
+    if (!project) throw new NotFoundException('project.not_found');
+
+    let memberIds = [...new Set(requestedIds)].map((memberId) => new Types.ObjectId(memberId));
+    if (actor.roleName === 'Department Head') {
+      if (!actor.department || !Types.ObjectId.isValid(String(actor.department))) {
+        throw new ForbiddenException('project.team_department_required');
+      }
+      const ownDepartment = new Types.ObjectId(String(actor.department));
+      const existingTeam = project.assignedTeam ?? [];
+      const requestedUsers = memberIds.length > 0
+        ? await this.userModel.find({ _id: { $in: memberIds } }).select('_id department').lean()
+        : [];
+      if (requestedUsers.length !== memberIds.length || requestedUsers.some((user) =>
+        !user.department || !new Types.ObjectId(String(user.department)).equals(ownDepartment),
+      )) {
+        throw new ForbiddenException('project.team_department_restricted');
+      }
+      const previouslyAssignedOwn = existingTeam.length > 0
+        ? await this.userModel.find({ _id: { $in: existingTeam }, department: ownDepartment }).select('_id').lean()
+        : [];
+      const previousOwnIds = new Set(previouslyAssignedOwn.map((user) => String(user._id)));
+      memberIds = [
+        ...existingTeam.filter((member) => !previousOwnIds.has(String(member))),
+        ...memberIds,
+      ];
+    }
+
+    await this.projectModel.findByIdAndUpdate(projectId, { assignedTeam: memberIds });
+    await this.chatGroups.autoCreateForProject(
+      projectId,
+      project.title ?? '',
+      [actor._id, ...memberIds.map(String)],
+      actor._id,
+    ).catch(() => {});
+    await this.activityLog.record({
+      actor: actor._id,
+      action: 'project.updated',
+      entity: 'projects',
+      entityId: projectId,
+      metadata: { assignedTeam: memberIds.map(String) },
+    });
+    return this.findById(projectId, actor);
   }
 
   async create(dto: CreateProjectDto, actorId: string) {
@@ -159,7 +250,13 @@ export class ProjectsService {
     return project;
   }
 
-  async update(id: string, dto: UpdateProjectDto, actorId: string, userPermissions: string[]) {
+  async update(
+    id: string,
+    dto: UpdateProjectDto,
+    actorId: string,
+    userPermissions: string[],
+    actor?: { _id: string; rolePermissions: string[]; roleName?: string; department?: string | null },
+  ) {
     const project = await this.projectModel.findById(id);
     if (!project) throw new NotFoundException('project.not_found');
 
@@ -169,7 +266,32 @@ export class ProjectsService {
     if (dto.status !== undefined) update.status = dto.status;
     if (dto.stageWeights !== undefined) update.stageWeights = dto.stageWeights;
     if (dto.assignedTeamIds !== undefined) {
-      update.assignedTeam = dto.assignedTeamIds.map((id) => new Types.ObjectId(id));
+      if (actor?.roleName === 'Department Head') {
+        await this.access.assertAccess(id, actor);
+        if (!actor.department || !Types.ObjectId.isValid(String(actor.department))) {
+          throw new ForbiddenException('project.team_department_required');
+        }
+        const ownDepartment = new Types.ObjectId(String(actor.department));
+        const requestedIds = [...new Set(dto.assignedTeamIds)];
+        const requestedObjectIds = requestedIds.map((userId) => new Types.ObjectId(userId));
+        const requestedUsers = requestedObjectIds.length > 0
+          ? await this.userModel.find({ _id: { $in: requestedObjectIds } }).select('_id department isActive').lean()
+          : [];
+        if (requestedUsers.length !== requestedObjectIds.length || requestedUsers.some((user) =>
+          !user.department || !new Types.ObjectId(String(user.department)).equals(ownDepartment),
+        )) {
+          throw new ForbiddenException('project.team_department_restricted');
+        }
+        const previousTeam = (project.assignedTeam ?? []).map((member) => new Types.ObjectId(String(member)));
+        const previousOwnUsers = previousTeam.length > 0
+          ? await this.userModel.find({ _id: { $in: previousTeam }, department: ownDepartment }).select('_id').lean()
+          : [];
+        const previousOwnIds = new Set(previousOwnUsers.map((user) => String(user._id)));
+        const otherDepartmentMembers = previousTeam.filter((member) => !previousOwnIds.has(String(member)));
+        update.assignedTeam = [...otherDepartmentMembers, ...requestedObjectIds];
+      } else {
+        update.assignedTeam = dto.assignedTeamIds.map((memberId) => new Types.ObjectId(memberId));
+      }
     }
 
     // When closing the project, mark the final open stage as completed so progress reaches 100%
@@ -195,7 +317,7 @@ export class ProjectsService {
       await this.chatGroups.autoCreateForProject(
         id,
         dto.title ?? proj?.title ?? '',
-        [actorId, ...dto.assignedTeamIds],
+        [actorId, ...((update.assignedTeam as Types.ObjectId[]).map(String))],
         actorId,
       ).catch(() => {});
     }
@@ -211,16 +333,87 @@ export class ProjectsService {
     return this.findById(id, { _id: actorId, rolePermissions: ['projects:read_all'] });
   }
 
+  async deleteProject(id: string, actor: { _id: string; rolePermissions: string[] }) {
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundException('project.not_found');
+    await this.access.assertAccess(id, actor);
+
+    const projectId = new Types.ObjectId(id);
+    const project = await this.projectModel.findById(projectId).select('_id').lean();
+    if (!project) throw new NotFoundException('project.not_found');
+
+    const relatedModels = [
+      'TIDocument',
+      'Handover',
+      'Blocker',
+      'Approval',
+      'PurchaseItem',
+      'ShadeCardEntry',
+    ];
+    const relatedRecords = await Promise.all([
+      this.taskModel.exists({ project: projectId }),
+      ...relatedModels.map((name) => this.projectModel.db.model(name).exists({ project: projectId })),
+    ]);
+    if (relatedRecords.some(Boolean)) {
+      throw new ConflictException('project.delete_blocked_by_related_data');
+    }
+
+    const connection = this.projectModel.db;
+    const chatGroupModel = connection.model('ChatGroup');
+    const messageModel = connection.model('Message');
+    const chatGroups = await chatGroupModel
+      .find({ projectRef: projectId })
+      .select('channel isAutoCreated')
+      .lean() as unknown as Array<{ channel: string; isAutoCreated?: boolean }>;
+    if (chatGroups.some((group) => group.isAutoCreated === false)) {
+      throw new ConflictException('project.delete_blocked_by_related_data');
+    }
+
+    const channels = [...new Set([`project:${id}`, ...chatGroups.map((group) => group.channel)])];
+    if (await messageModel.exists({ channel: { $in: channels } })) {
+      throw new ConflictException('project.delete_blocked_by_related_data');
+    }
+
+    const clientMessageModel = connection.models.ClientMessage;
+    if (clientMessageModel && await clientMessageModel.exists({ project: projectId })) {
+      throw new ConflictException('project.delete_blocked_by_related_data');
+    }
+
+    // The project chat is auto-created infrastructure. Remove it only when it
+    // contains no messages; operational records and audit history are retained.
+    if (chatGroups.length > 0) {
+      await chatGroupModel.deleteMany({ projectRef: projectId, isAutoCreated: true });
+    }
+    await this.userModel.updateMany(
+      { assignedProjects: projectId },
+      { $pull: { assignedProjects: projectId } },
+    );
+    const deleted = await this.projectModel.findByIdAndDelete(projectId);
+    if (!deleted) throw new NotFoundException('project.not_found');
+
+    await this.activityLog.record({
+      actor: actor._id,
+      action: 'project.deleted',
+      entity: 'projects',
+      entityId: id,
+      metadata: { title: deleted.title },
+    });
+
+    return { success: true };
+  }
+
   async advanceStage(
     projectId: string,
     nextStageId: string,
     actorId: string,
     userPermissions: string[],
+    actorContext: { roleName?: string; department?: Types.ObjectId | string | null } = {},
   ) {
     if (!userPermissions.includes(PERMISSIONS.PROJECTS_ADVANCE_STAGE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
-    await this.access.assertAccess(projectId, { _id: actorId, rolePermissions: userPermissions });
+    const actor = { _id: actorId, rolePermissions: userPermissions, ...actorContext };
+    await this.access.assertAccess(projectId, actor);
+    await this.assertHandoverTaskCompletion(projectId, actor);
 
     if (!userPermissions.includes(PERMISSIONS.PROJECTS_READ_ALL)) {
       throw new ForbiddenException('project.employee_must_request_stage_advance');
@@ -247,7 +440,7 @@ export class ProjectsService {
   async requestStageAdvance(
     projectId: string,
     nextStageId: string,
-    actor: { _id: string; rolePermissions: string[] },
+    actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null },
   ) {
     if (
       !actor.rolePermissions.includes(PERMISSIONS.PROJECTS_ADVANCE_STAGE) ||
@@ -261,7 +454,11 @@ export class ProjectsService {
     if (!project) throw new NotFoundException('project.not_found');
     if (project.status !== 'active') throw new BadRequestException('project.not_active');
     if (!project.currentStage) throw new BadRequestException('project.stage_not_set');
-    if (!(project.assignedTeam ?? []).some((member) => String(member) === actor._id)) {
+    await this.access.assertAccess(projectId, actor);
+    if (
+      actor.roleName !== 'Department Head' &&
+      !(project.assignedTeam ?? []).some((member) => String(member) === actor._id)
+    ) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
 
@@ -271,24 +468,71 @@ export class ProjectsService {
       stageNames.currentName,
       stageNames.nextName,
     );
-    const incompleteTask = await this.taskModel
-      .findOne({
+    await this.assertHandoverTaskCompletion(projectId, actor);
+    // Keep the existing request-stage gate for other staff roles that may
+    // already be authorized to request an advance.
+    if (actor.roleName && actor.roleName !== 'Employee' && actor.roleName !== 'Department Head') {
+      const incompleteTask = await this.taskModel.findOne({
         project: project._id,
         department: project.currentStage,
         assignedTo: new Types.ObjectId(actor._id),
         status: { $ne: 'done' },
-      })
-      .select('_id')
-      .lean();
-    if (incompleteTask) throw new BadRequestException('project.tasks_incomplete');
+      }).select('_id').lean();
+      if (incompleteTask) throw new BadRequestException('Complete the assigned tasks first.');
+    }
 
     const handover = await this.handoversService.createStageAdvanceRequest({
       projectId,
       fromDepartmentId: String(project.currentStage),
       toDepartmentId: nextStageId,
-      actor: { _id: actor._id, rolePermissions: actor.rolePermissions },
+      actor: {
+        _id: actor._id,
+        rolePermissions: actor.rolePermissions,
+        ...(actor.roleName ? { roleName: actor.roleName } : {}),
+        ...(actor.department ? { department: actor.department } : {}),
+      },
     });
     return { success: true, requested: true, handoverId: String(handover._id) };
+  }
+
+  /** Task completion is checked server-side so direct requests cannot bypass the UI. */
+  async getHandoverEligibility(
+    projectId: string,
+    actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null },
+  ) {
+    await this.access.assertAccess(projectId, actor);
+    return { eligible: !(await this.hasIncompleteHandoverTasks(projectId, actor)) };
+  }
+
+  async assertHandoverTaskCompletion(
+    projectId: string,
+    actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null },
+  ) {
+    if (await this.hasIncompleteHandoverTasks(projectId, actor)) {
+      throw new BadRequestException('Complete the assigned tasks first.');
+    }
+  }
+
+  private async hasIncompleteHandoverTasks(
+    projectId: string,
+    actor: { _id: string; rolePermissions?: string[]; roleName?: string; department?: Types.ObjectId | string | null },
+  ) {
+    if (actor.rolePermissions?.includes(PERMISSIONS.PROJECTS_READ_ALL)) return false;
+    // Treat older/internal callers without role metadata as the existing
+    // employee-style request flow. Authenticated API callers always include roleName.
+    if (actor.roleName && actor.roleName !== 'Employee' && actor.roleName !== 'Department Head') return false;
+    const filter: Record<string, unknown> = {
+      project: new Types.ObjectId(projectId),
+      status: { $ne: 'done' },
+    };
+    if (actor.roleName !== 'Department Head') {
+      filter.assignedTo = new Types.ObjectId(actor._id);
+    } else {
+      const departmentId = actor.department ? String(actor.department) : '';
+      if (!Types.ObjectId.isValid(departmentId)) return true;
+      filter.department = new Types.ObjectId(departmentId);
+    }
+    return Boolean(await this.taskModel.findOne(filter).select('_id').lean());
   }
 
   async advanceStageFromHandover(
@@ -407,7 +651,7 @@ export class ProjectsService {
       clientRequestId?: string;
       notes?: string;
     },
-    actor: { _id: string; rolePermissions: string[] },
+    actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null },
   ) {
     if (!actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_RAISE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
@@ -430,6 +674,7 @@ export class ProjectsService {
     const project = await this.projectModel.findById(projectId);
     if (!project) throw new NotFoundException('project.not_found');
     if (project.status !== 'active') throw new BadRequestException('project.not_active');
+    await this.assertHandoverTaskCompletion(projectId, actor);
 
     const departments = await this.projectModel.db
       .model('Department')
@@ -551,6 +796,7 @@ export class ProjectsService {
       .lean() as Array<{ _id: Types.ObjectId }>;
     return heads.map((h) => h._id.toString());
   }
+
 
   async getProgress(projectId: string, actor: { _id: string; rolePermissions: string[] }) {
     await this.access.assertAccess(projectId, actor);

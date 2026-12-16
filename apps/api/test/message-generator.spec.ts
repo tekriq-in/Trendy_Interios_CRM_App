@@ -70,4 +70,68 @@ describe('MessageGeneratorService', () => {
       language: 'ta',
     })).rejects.toThrow('Tamil generation is unavailable or returned English text.');
   });
+
+  it.each([
+    ['Tamil-only note', 'வேலை நாளை காலை மீண்டும் தொடங்கும்.'],
+    ['Tanglish note', 'Naalaikku kaalaila work start aagum; tiles vandhuduchu.'],
+    ['Tamil punctuation and symbols', 'வாடிக்கையாளர் கூறியது: “சரி!” — வேலை 2 நாட்களில் முடியும். #குறிப்பு'],
+    ['long Tamil note', 'வாடிக்கையாளர் தேர்ந்தெடுத்த நிறங்கள் உறுதிசெய்யப்பட்டுள்ளன. '.repeat(30)],
+  ])('preserves %s exactly in the provider request', async (_label, rawNotes) => {
+    const fetchMock = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        choices: [{ message: { content: 'அன்புள்ள Priya அவர்களே, உங்கள் திட்டப் பணி நாளை தொடரும். — டீம் ட்ரெண்டி இன்டீரியோஸ்' } }],
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        choices: [{ message: { content: 'வேலை நாளை தொடரும்.' } }],
+      }), { status: 200 }));
+
+    await service.generate({
+      rawNotes,
+      clientName: 'Priya',
+      projectTitle: 'Kitchen project',
+      updateKind: 'client_update',
+      language: 'ta',
+    });
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(requestBody.messages[1].content).toContain(`Staff notes: ${rawNotes}`);
+  });
+
+  it('accepts Tamil output containing English names and project terms', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+      choices: [{ message: { content: 'அன்புள்ள Priya அவர்களே, Kitchen project வேலை நாளை தொடரும். — டீம் ட்ரெண்டி இன்டீரியோஸ்' } }],
+    }), { status: 200 })).mockResolvedValueOnce(new Response(JSON.stringify({
+      choices: [{ message: { content: 'Kitchen project வேலை நாளை தொடரும்.' } }],
+    }), { status: 200 }));
+
+    await expect(service.generate({
+      rawNotes: 'வேலை நாளை தொடரும்.',
+      clientName: 'Priya',
+      projectTitle: 'Kitchen project',
+      updateKind: 'client_update',
+      language: 'ta',
+    })).resolves.toMatchObject({ message: expect.stringContaining('Kitchen project') });
+  });
+
+  it('uses an available live provider for Tamil when the configured provider is mock', async () => {
+    Object.defineProperty(service, 'provider', { value: 'mock' });
+    const fetchMock = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        choices: [{ message: { content: 'அன்புள்ள Priya அவர்களே, உங்கள் பணி விரைவில் தொடரும். — டீம் ட்ரெண்டி இன்டீரியோஸ்' } }],
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        choices: [{ message: { content: 'பணி நாளை தொடரும்.' } }],
+      }), { status: 200 }));
+
+    await expect(service.generate({
+      rawNotes: 'வேலை நாளை தொடரும்.',
+      clientName: 'Priya',
+      projectTitle: 'Kitchen project',
+      updateKind: 'client_update',
+      language: 'ta',
+    })).resolves.toMatchObject({ translatedNotes: 'பணி நாளை தொடரும்.' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

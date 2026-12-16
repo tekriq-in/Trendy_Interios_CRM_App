@@ -10,6 +10,7 @@ import { ProjectsService } from '../src/modules/projects/projects.service';
 
 const mockHandoverModel = {
   find: jest.fn(),
+  findOne: jest.fn(),
   findById: jest.fn(),
   create: jest.fn(),
   findByIdAndUpdate: jest.fn(),
@@ -23,7 +24,10 @@ const allowAllAccess = {
 
 const mockActivityLog = { record: jest.fn() };
 const mockEventEmitter = { emit: jest.fn() };
-const mockProjectsService = { advanceStageFromHandover: jest.fn() };
+const mockProjectsService = {
+  advanceStageFromHandover: jest.fn(),
+  assertHandoverTaskCompletion: jest.fn().mockResolvedValue(undefined),
+};
 
 describe('Handover Rules', () => {
   let service: HandoversService;
@@ -132,6 +136,7 @@ describe('Handover Rules', () => {
 
     const actor = {
       _id: actorId,
+      roleName: 'Employee',
       rolePermissions: [PERMISSIONS.HANDOVERS_RAISE],
     };
 
@@ -141,7 +146,35 @@ describe('Handover Rules', () => {
     );
 
     expect(mockHandoverModel.create).toHaveBeenCalled();
+    expect(mockHandoverModel.create).toHaveBeenCalledWith(
+      expect.objectContaining({ stageAdvanceRequest: true }),
+    );
     expect(result.status).toBe('draft');
+  });
+
+  it('marks Employee and Department Head mobile requests for the Request to Advance pipeline', async () => {
+    const projectId = new Types.ObjectId().toHexString();
+    const fromDepartmentId = new Types.ObjectId().toHexString();
+    const toDepartmentId = new Types.ObjectId().toHexString();
+    const proofFileId = new Types.ObjectId().toHexString();
+    const created = { _id: new Types.ObjectId(), status: 'draft' };
+    mockHandoverModel.create.mockResolvedValue(created);
+
+    for (const roleName of ['Employee', 'Department Head']) {
+      await service.raiseFromMobile(
+        { projectId, fromDepartmentId, toDepartmentId, proofFileIds: [proofFileId] },
+        { _id: actorId, roleName, rolePermissions: [PERMISSIONS.HANDOVERS_RAISE] },
+      );
+    }
+
+    expect(mockHandoverModel.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ stageAdvanceRequest: true }),
+    );
+    expect(mockHandoverModel.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ stageAdvanceRequest: true }),
+    );
   });
 
   it('records an admin stage advance as completed without a confirmation step', async () => {

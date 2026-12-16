@@ -1,13 +1,15 @@
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import { PERMISSIONS } from '@ti/shared';
-import { api, describeHandoverApiError } from '../../../../src/services/api';
+import { api, describeApiError, describeHandoverApiError } from '../../../../src/services/api';
 import { usePermissions } from '../../../../src/hooks/usePermissions';
+import { useCurrentUser } from '../../../../src/hooks/useCurrentUser';
 import { useSocket } from '../../../../src/context/socket.context';
 import { useTaskActions } from '../../../../src/hooks/useTaskActions';
 import { Toast, useToast } from '../../../../src/components/Toast';
@@ -36,11 +38,37 @@ interface ProjectData {
   targetDate?: string;
   client?: { name?: string; phone?: string };
   currentStage?: { _id: string; name: string } | string;
+  assignedTeam?: TeamMember[];
 }
+interface TeamMember {
+  _id: string;
+  name: string;
+  email: string;
+  role?: { name: string } | string;
+  department?: { _id: string; name?: string } | string | null;
+}
+interface DocRow {
+  _id: string;
+  fileName: string;
+  driveLink: string;
+  mimeType: string;
+  type: string;
+}
+
+function displayFileName(fileName: string): string {
+  try {
+    return decodeURIComponent(fileName);
+  } catch {
+    return fileName;
+  }
+}
+
+
 export default function ProjectDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
+  const currentUser = useCurrentUser();
   const { toast, show: showToast, hide: hideToast } = useToast();
   const { joinProject, leaveProject, onProjectStageChanged } = useSocket();
   const pendingHandoverCount = useSelector((state: RootState) =>
@@ -51,11 +79,17 @@ export default function ProjectDetailScreen() {
   const [project, setProject] = useState<ProjectData | null>(null);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [stages, setStages] = useState<StageDept[]>([]);
+  const [docs, setDocs] = useState<DocRow[]>([]);
   const [handovers, setHandovers] = useState<HandoverRow[]>([]);
+  const [handoverTasksEligible, setHandoverTasksEligible] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [showTeamManager, setShowTeamManager] = useState(false);
+  const [teamCandidates, setTeamCandidates] = useState<TeamMember[]>([]);
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
+  const [teamBusy, setTeamBusy] = useState(false);
 
   const [showHandover, setShowHandover] = useState(false);
   const [showBlocker, setShowBlocker] = useState(false);
@@ -67,18 +101,22 @@ export default function ProjectDetailScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [proj, taskRes, deptRes, hoRes] = await Promise.allSettled([
+      const [proj, taskRes, deptRes, docRes, hoRes, eligibilityRes] = await Promise.allSettled([
         api.get<ProjectData>(`/projects/${id}`),
         api.get<TaskRow[]>(`/projects/${id}/tasks`),
         api.get<StageDept[]>('/departments'),
+        api.get<DocRow[]>('/documents', { params: { projectId: id } }),
         api.get<HandoverRow[]>('/handovers', { params: { projectId: id } }),
+        api.get<{ eligible: boolean }>(`/projects/${id}/handover-eligibility`),
       ]);
       // The project itself is required; the rest degrade to empty lists.
       if (proj.status === 'rejected') throw proj.reason;
       setProject(proj.value.data);
       if (taskRes.status === 'fulfilled') setTasks(taskRes.value.data);
       if (deptRes.status === 'fulfilled') setStages([...deptRes.value.data].sort((a, b) => a.order - b.order));
+      if (docRes.status === 'fulfilled') setDocs(docRes.value.data);
       if (hoRes.status === 'fulfilled') setHandovers(hoRes.value.data);
+      setHandoverTasksEligible(eligibilityRes.status === 'fulfilled' && eligibilityRes.value.data.eligible === true);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -136,8 +174,12 @@ export default function ProjectDetailScreen() {
   // ---- task actions (shared with the Tasks tab) ---------------------------
 
   const taskActions = useTaskActions({
-    onStatusChanged: (taskId, status) =>
-      setTasks((prev) => prev.map((x) => (x._id === taskId ? { ...x, status } : x))),
+    onStatusChanged: (taskId, status) => {
+      setTasks((prev) => prev.map((x) => (x._id === taskId ? { ...x, status } : x)));
+      void api.get<{ eligible: boolean }>(`/projects/${id}/handover-eligibility`)
+        .then((response) => setHandoverTasksEligible(response.data.eligible === true))
+        .catch(() => setHandoverTasksEligible(false));
+    },
     onReload: () => void load(),
     notify: showToast,
   });
@@ -214,13 +256,64 @@ export default function ProjectDetailScreen() {
     );
   }
 
-  const canRaiseHandover = can(PERMISSIONS.HANDOVERS_RAISE) && !!currentStage && !!nextStage;
+  const taskCompletionRequired = currentUser?.role === 'Employee' || currentUser?.role === 'Department Head';
+  const canRaiseHandover =
+    can(PERMISSIONS.HANDOVERS_RAISE) &&
+    !!currentStage &&
+    !!nextStage &&
+    (!taskCompletionRequired || handoverTasksEligible);
   const canRaiseBlocker = can(PERMISSIONS.BLOCKERS_RAISE);
   const canUpload = can(PERMISSIONS.DOCUMENTS_UPLOAD);
   const canCreateTasks = can(PERMISSIONS.TASKS_CREATE);
   const canEditTasks = can(PERMISSIONS.TASKS_EDIT);
+  const canManageDepartmentTeam = currentUser?.role === 'Department Head'
+    && Boolean(currentUser.departmentId)
+    && can(PERMISSIONS.PROJECTS_READ_OWN);
   const canAdvanceStage = can(PERMISSIONS.PROJECTS_ADVANCE_STAGE) && !!nextStage;
   const canAdvanceDirect = can(PERMISSIONS.APPROVALS_DECIDE) && canAdvanceStage;
+
+  function memberDepartmentId(member: TeamMember) {
+    return typeof member.department === 'object' && member.department
+      ? member.department._id
+      : member.department ?? '';
+  }
+
+  async function openTeamManager() {
+    if (!project) return;
+    setTeamBusy(true);
+    try {
+      const res = await api.get<TeamMember[]>('/users', {
+        params: { departmentId: currentUser?.departmentId, isActive: true },
+      });
+      const candidates = res.data.filter((member) =>
+        (typeof member.role === 'object' ? member.role?.name : member.role) === 'Employee',
+      );
+      const ownAssigned = (project.assignedTeam ?? [])
+        .filter((member) => memberDepartmentId(member) === currentUser?.departmentId)
+        .map((member) => member._id);
+      setTeamCandidates(candidates);
+      setSelectedTeamIds(ownAssigned);
+      setShowTeamManager(true);
+    } catch {
+      showToast(t('project.teamLoadFailed'), 'error');
+    } finally {
+      setTeamBusy(false);
+    }
+  }
+
+  async function saveDepartmentTeam() {
+    setTeamBusy(true);
+    try {
+      await api.patch(`/projects/${id}/team`, { assignedTeamIds: selectedTeamIds });
+      setShowTeamManager(false);
+      showToast(t('project.teamUpdated'), 'success');
+      await load();
+    } catch {
+      showToast(t('project.teamUpdateFailed'), 'error');
+    } finally {
+      setTeamBusy(false);
+    }
+  }
 
   return (
     <View style={styles.root}>
@@ -241,6 +334,26 @@ export default function ProjectDetailScreen() {
           <ProgressBar value={project.progressPct} height={12} />
           {dueFmt ? <Text style={styles.target}>{t('project.targetDate')}: {dueFmt}</Text> : null}
         </Card>
+
+        {canManageDepartmentTeam ? (
+          <Card>
+            <View style={styles.rowBetween}>
+              <View style={styles.flex}>
+                <Text style={font.bodyStrong}>{t('project.assignedTeam')}</Text>
+                <Text style={font.caption}>{project.assignedTeam?.length ?? 0} · {currentUser?.departmentName}</Text>
+              </View>
+              <Button
+                label={teamBusy ? t('common.loading') : t('project.manageTeam')}
+                icon="people"
+                onPress={() => void openTeamManager()}
+                block={false}
+                compact
+                disabled={teamBusy}
+              />
+            </View>
+          </Card>
+        ) : null}
+
 
         {/* Keep queued photos near the top so they are visible after capture. */}
         <PendingPhotos projectId={id} />
@@ -297,7 +410,7 @@ export default function ProjectDetailScreen() {
               canEdit={canEditTasks}
               onStart={() => taskActions.setStatus(task._id, 'in_progress')}
               onDone={() => taskActions.setStatus(task._id, 'done')}
-              onPhoto={() => taskActions.addPhoto({ projectId: id, departmentId: currentStage?._id, taskId: task._id })}
+              onPhoto={() => setPhotoTarget({ taskId: task._id })}
               onEdit={() => setEditingTask(task)}
             />
           ))
@@ -332,7 +445,31 @@ export default function ProjectDetailScreen() {
               onAccept={() => handoverAction(h, 'accept')}
               onReject={() => setRejecting(h)}
             />
-        ))}
+          ))}
+
+        {/* Documents */}
+        {docs.length > 0 ? (
+          <>
+            <Text style={styles.section}>{t('project.documents')}</Text>
+            {docs.map((d) => (
+              <Card
+                key={d._id}
+                style={styles.doc}
+                onPress={() => WebBrowser.openBrowserAsync(d.driveLink)}
+                accessibilityLabel={d.fileName}
+              >
+                <View style={styles.docIcon}>
+                  <Ionicons name={d.mimeType.includes('pdf') ? 'document-text' : 'image'} size={22} color={colors.primary} />
+                </View>
+                <View style={styles.flex}>
+                  <Text style={font.bodyStrong} numberOfLines={1}>{displayFileName(d.fileName)}</Text>
+                  <Text style={font.caption}>{d.type.replace('drawing_', '').replace(/_/g, ' ')}</Text>
+                </View>
+                <Text style={styles.view}>{t('project.view')}</Text>
+              </Card>
+            ))}
+          </>
+        ) : null}
       </ScrollView>
 
       {/* Sheets */}
@@ -364,6 +501,7 @@ export default function ProjectDetailScreen() {
         onClose={() => setShowCreateTask(false)}
         projects={project ? [project] : []}
         userId={currentUserId}
+        departmentHeadDepartmentId={currentUser?.role === 'Department Head' ? currentUser.departmentId : null}
         onCreated={() => {
           showToast(t('tasks.created'), 'success');
           void load();
@@ -387,6 +525,47 @@ export default function ProjectDetailScreen() {
           fileName,
         )}
       />
+      <Modal visible={showTeamManager} transparent animationType="slide" onRequestClose={() => setShowTeamManager(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.teamModal}>
+            <View style={styles.rowBetween}>
+              <Text style={font.h3}>{t('project.manageTeam')}</Text>
+              <Pressable onPress={() => setShowTeamManager(false)} accessibilityRole="button">
+                <Ionicons name="close" size={24} color={colors.textSubtle} />
+              </Pressable>
+            </View>
+            <Text style={[font.caption, styles.teamHelp]}>{currentUser?.departmentName}</Text>
+            <ScrollView style={styles.teamList}>
+              {teamCandidates.length === 0 ? (
+                <Text style={styles.empty}>{t('project.noTeamCandidates')}</Text>
+              ) : teamCandidates.map((member) => {
+                const selected = selectedTeamIds.includes(member._id);
+                return (
+                  <Pressable
+                    key={member._id}
+                    style={styles.teamCandidate}
+                    onPress={() => setSelectedTeamIds((previous) => selected
+                      ? previous.filter((memberId) => memberId !== member._id)
+                      : [...previous, member._id])}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: selected }}
+                  >
+                    <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={22} color={selected ? colors.primary : colors.textSubtle} />
+                    <View style={styles.flex}>
+                      <Text style={font.bodyStrong}>{member.name}</Text>
+                      <Text style={font.caption}>{member.email}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <View style={styles.teamFooter}>
+              <Button label={t('common.cancel')} onPress={() => setShowTeamManager(false)} variant="secondary" block={false} compact />
+              <Button label={teamBusy ? t('common.loading') : t('common.save')} onPress={() => void saveDepartmentTeam()} block={false} compact disabled={teamBusy} />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -420,6 +599,7 @@ function Action({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  flex: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: 48 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   section: { ...font.h2, marginTop: spacing.xl, marginBottom: spacing.md },
@@ -431,4 +611,13 @@ const styles = StyleSheet.create({
   actionLabel: { ...font.bodyStrong, textAlign: 'center' },
   empty: { ...font.body, color: colors.textSubtle, textAlign: 'center', paddingVertical: 8 },
   final: { color: colors.success, fontSize: 15, fontWeight: '700', marginBottom: spacing.md },
+  doc: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm },
+  docIcon: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  view: { color: colors.primary, fontWeight: '800', fontSize: 15 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'flex-end' },
+  teamModal: { maxHeight: '78%', backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: spacing.lg },
+  teamHelp: { marginTop: spacing.xs, marginBottom: spacing.md },
+  teamList: { minHeight: 120 },
+  teamCandidate: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  teamFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.md, paddingTop: spacing.md },
 });

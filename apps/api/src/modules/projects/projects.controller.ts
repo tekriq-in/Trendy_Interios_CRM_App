@@ -13,7 +13,7 @@ export class ProjectsController {
 
   @Get()
   @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
-  findAll(@CurrentUser() user: { _id: string; rolePermissions: string[] }) {
+  findAll(@CurrentUser() user: { _id: string; rolePermissions: string[]; roleName?: string; department?: string }) {
     return this.service.findAll(user);
   }
 
@@ -21,7 +21,7 @@ export class ProjectsController {
   @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
   findOne(
     @Param('id') id: string,
-    @CurrentUser() user: { _id: string; rolePermissions: string[] },
+    @CurrentUser() user: { _id: string; rolePermissions: string[]; roleName?: string; department?: string },
   ) {
     return this.service.findById(id, user);
   }
@@ -46,9 +46,35 @@ export class ProjectsController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateProjectDto,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string | null },
+  ) {
+    return this.service.update(id, dto, actor._id, actor.rolePermissions, actor);
+  }
+
+  @Get(':id/team-candidates')
+  getTeamCandidates(
+    @Param('id') id: string,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string | null },
+  ) {
+    return this.service.getTeamCandidates(id, actor);
+  }
+
+  @Patch(':id/team')
+  updateTeam(
+    @Param('id') id: string,
+    @Body() dto: UpdateProjectDto,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string | null },
+  ) {
+    return this.service.updateTeam(id, dto.assignedTeamIds ?? [], actor);
+  }
+
+  @Delete(':id')
+  @RequirePermissions(PERMISSIONS.PROJECTS_EDIT, PERMISSIONS.PROJECTS_READ_ALL)
+  delete(
+    @Param('id') id: string,
     @CurrentUser() actor: { _id: string; rolePermissions: string[] },
   ) {
-    return this.service.update(id, dto, actor._id, actor.rolePermissions);
+    return this.service.deleteProject(id, actor);
   }
 
   @Post(':id/advance-stage')
@@ -56,9 +82,9 @@ export class ProjectsController {
   advanceStage(
     @Param('id') id: string,
     @Body() dto: { nextStageId: string },
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string },
   ) {
-    return this.service.advanceStage(id, dto.nextStageId, actor._id, actor.rolePermissions);
+    return this.service.advanceStage(id, dto.nextStageId, actor._id, actor.rolePermissions, actor);
   }
 
   @Post(':id/request-stage-advance')
@@ -66,9 +92,18 @@ export class ProjectsController {
   requestStageAdvance(
     @Param('id') id: string,
     @Body() dto: { nextStageId: string },
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string },
   ) {
     return this.service.requestStageAdvance(id, dto.nextStageId, actor);
+  }
+
+  @Get(':id/handover-eligibility')
+  @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
+  getHandoverEligibility(
+    @Param('id') id: string,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string },
+  ) {
+    return this.service.getHandoverEligibility(id, actor);
   }
 
   @Post(':id/mobile-handovers')
@@ -83,7 +118,7 @@ export class ProjectsController {
       clientRequestId?: string;
       notes?: string;
     },
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string },
   ) {
     return this.service.raiseMobileHandover(id, dto, actor);
   }

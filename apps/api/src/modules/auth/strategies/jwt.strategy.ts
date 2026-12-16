@@ -27,7 +27,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload) {
     const user = await this.userModel
       .findById(payload.sub)
-      .populate<{ role: { permissions: string[] } }>('role', 'permissions')
+      .populate<{ role: { permissions: string[]; name: string } }>('role', 'permissions name')
       .lean();
 
     if (!user || !user.isActive) throw new UnauthorizedException('auth.invalid_token');
@@ -40,6 +40,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       reportsTo: user.reportsTo,
       assignedProjects: user.assignedProjects,
       rolePermissions: (user.role as unknown as { permissions: string[] })?.permissions ?? [],
+      roleName: (user.role as unknown as { name: string })?.name,
       mustChangePassword: user.mustChangePassword === true,
     };
   }

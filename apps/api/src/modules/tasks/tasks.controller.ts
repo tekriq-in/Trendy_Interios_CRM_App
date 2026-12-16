@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { TasksService } from './tasks.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
@@ -15,9 +15,29 @@ export class TasksController {
   @RequirePermissions(PERMISSIONS.PROJECTS_READ_OWN)
   findByProject(
     @Param('projectId') projectId: string,
-    @CurrentUser() user: { _id: string; rolePermissions: string[] },
+    @CurrentUser() user: {
+      _id: string;
+      rolePermissions: string[];
+      roleName?: string;
+      department?: string | { _id?: string; id?: string } | null;
+    },
   ) {
     return this.service.findByProject(projectId, user);
+  }
+
+  @Get('projects/:projectId/task-assignees')
+  @RequirePermissions(PERMISSIONS.TASKS_CREATE)
+  findTaskAssignees(
+    @Param('projectId') projectId: string,
+    @Query('departmentId') departmentId: string,
+    @CurrentUser() actor: {
+      _id: string;
+      rolePermissions: string[];
+      roleName?: string;
+      department?: string | { _id?: string; id?: string } | null;
+    },
+  ) {
+    return this.service.findTaskAssignees(projectId, departmentId, actor);
   }
 
   @Post('projects/:projectId/tasks')
@@ -33,7 +53,12 @@ export class TasksController {
       dueDate?: Date;
       offlineCreatedAt?: Date;
     },
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: {
+      _id: string;
+      rolePermissions: string[];
+      roleName?: string;
+      department?: string | { _id?: string; id?: string } | null;
+    },
   ) {
     return this.service.create(projectId, dto, actor);
   }
@@ -43,7 +68,12 @@ export class TasksController {
   update(
     @Param('id') id: string,
     @Body() dto: { title?: string; status?: string; assignedToId?: string; dueDate?: Date; photoId?: string },
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: {
+      _id: string;
+      rolePermissions: string[];
+      roleName?: string;
+      department?: string | { _id?: string; id?: string } | null;
+    },
   ) {
     return this.service.update(id, dto, actor);
   }
@@ -52,7 +82,12 @@ export class TasksController {
   @RequirePermissions(PERMISSIONS.TASKS_DELETE)
   remove(
     @Param('id') id: string,
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: {
+      _id: string;
+      rolePermissions: string[];
+      roleName?: string;
+      department?: string | { _id?: string; id?: string } | null;
+    },
   ) {
     return this.service.remove(id, actor);
   }

@@ -29,6 +29,7 @@ describe('Mobile handover workflow', () => {
   let projectModel: { findById: jest.Mock; db: { model: jest.Mock } };
   let taskQuery: { select: jest.Mock; lean: jest.Mock };
   let taskModel: { findOne: jest.Mock };
+  let projectAccess: { assertAccess: jest.Mock };
   let handovers: {
     assertProjectAccess: jest.Mock;
     findByClientRequestId: jest.Mock;
@@ -79,6 +80,7 @@ describe('Mobile handover workflow', () => {
       lean: jest.fn().mockResolvedValue(null),
     };
     taskModel = { findOne: jest.fn().mockReturnValue(taskQuery) };
+    projectAccess = { assertAccess: jest.fn().mockResolvedValue(undefined) };
     handovers = {
       assertProjectAccess: jest.fn().mockResolvedValue(undefined),
       findByClientRequestId: jest.fn().mockResolvedValue(null),
@@ -101,7 +103,7 @@ describe('Mobile handover workflow', () => {
         { provide: EventEmitter2, useValue: eventEmitter },
         { provide: ChatGroupsService, useValue: {} },
         { provide: HandoversService, useValue: handovers },
-        { provide: ProjectAccessService, useValue: { assertAccess: jest.fn().mockResolvedValue(undefined) } },
+        { provide: ProjectAccessService, useValue: projectAccess },
       ],
     }).compile();
 
@@ -124,6 +126,7 @@ describe('Mobile handover workflow', () => {
     });
     const actor = {
       _id: new Types.ObjectId().toHexString(),
+      roleName: 'MD',
       rolePermissions: [
         PERMISSIONS.HANDOVERS_RAISE,
         PERMISSIONS.HANDOVERS_CONFIRM_FROM,
@@ -143,6 +146,7 @@ describe('Mobile handover workflow', () => {
     expect(project.currentStage?.toString()).toBe(toStageId.toHexString());
     expect(project.stageHistory).toHaveLength(2);
     expect(project.save).toHaveBeenCalledTimes(1);
+    expect(taskModel.findOne).not.toHaveBeenCalled();
     expect(handovers.createDraft).not.toHaveBeenCalled();
   });
 
@@ -164,6 +168,100 @@ describe('Mobile handover workflow', () => {
 
     expect(project.currentStage?.toString()).toBe(fromStageId.toHexString());
     expect(project.save).not.toHaveBeenCalled();
+  });
+
+  it('blocks an employee mobile handover while any of their project tasks is incomplete', async () => {
+    const employeeId = new Types.ObjectId().toHexString();
+    taskQuery.lean.mockResolvedValue({ _id: new Types.ObjectId() });
+
+    await expect(service.raiseMobileHandover(
+      projectId,
+      {
+        fromDepartmentId: fromStageId.toHexString(),
+        toDepartmentId: toStageId.toHexString(),
+        proofFileIds: [new Types.ObjectId().toHexString()],
+      },
+      { _id: employeeId, roleName: 'Employee', rolePermissions: [PERMISSIONS.HANDOVERS_RAISE] },
+    )).rejects.toThrow('Complete the assigned tasks first.');
+
+    expect(taskModel.findOne).toHaveBeenCalledWith({
+      project: expect.any(Types.ObjectId),
+      status: { $ne: 'done' },
+      assignedTo: expect.any(Types.ObjectId),
+    });
+    expect(handovers.raiseFromMobile).not.toHaveBeenCalled();
+  });
+
+  it('blocks a Department Head mobile handover while their department has incomplete project tasks', async () => {
+    const departmentId = new Types.ObjectId();
+    taskQuery.lean.mockResolvedValue({ _id: new Types.ObjectId() });
+
+    await expect(service.raiseMobileHandover(
+      projectId,
+      {
+        fromDepartmentId: fromStageId.toHexString(),
+        toDepartmentId: toStageId.toHexString(),
+        proofFileIds: [new Types.ObjectId().toHexString()],
+      },
+      { _id: new Types.ObjectId().toHexString(), roleName: 'Department Head', department: departmentId, rolePermissions: [PERMISSIONS.HANDOVERS_RAISE] },
+    )).rejects.toThrow('Complete the assigned tasks first.');
+
+    expect(taskModel.findOne).toHaveBeenCalledWith({
+      project: expect.any(Types.ObjectId),
+      status: { $ne: 'done' },
+      department: departmentId,
+    });
+    expect(handovers.raiseFromMobile).not.toHaveBeenCalled();
+  });
+
+  it('allows an employee mobile handover after all their project tasks are complete', async () => {
+    const employeeId = new Types.ObjectId().toHexString();
+    handovers.raiseFromMobile.mockResolvedValue({
+      handover: { _id: new Types.ObjectId(), status: 'draft' },
+      autoApproved: false,
+    });
+
+    await service.raiseMobileHandover(
+      projectId,
+      {
+        fromDepartmentId: fromStageId.toHexString(),
+        toDepartmentId: toStageId.toHexString(),
+        proofFileIds: [new Types.ObjectId().toHexString()],
+      },
+      { _id: employeeId, roleName: 'Employee', rolePermissions: [PERMISSIONS.HANDOVERS_RAISE] },
+    );
+
+    expect(taskModel.findOne).toHaveBeenCalledWith({
+      project: expect.any(Types.ObjectId),
+      status: { $ne: 'done' },
+      assignedTo: expect.any(Types.ObjectId),
+    });
+    expect(handovers.raiseFromMobile).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a Department Head handover after all department project tasks are complete', async () => {
+    const departmentId = new Types.ObjectId();
+    handovers.raiseFromMobile.mockResolvedValue({
+      handover: { _id: new Types.ObjectId(), status: 'draft' },
+      autoApproved: false,
+    });
+
+    await service.raiseMobileHandover(
+      projectId,
+      {
+        fromDepartmentId: fromStageId.toHexString(),
+        toDepartmentId: toStageId.toHexString(),
+        proofFileIds: [new Types.ObjectId().toHexString()],
+      },
+      { _id: new Types.ObjectId().toHexString(), roleName: 'Department Head', department: departmentId, rolePermissions: [PERMISSIONS.HANDOVERS_RAISE] },
+    );
+
+    expect(taskModel.findOne).toHaveBeenCalledWith({
+      project: expect.any(Types.ObjectId),
+      status: { $ne: 'done' },
+      department: departmentId,
+    });
+    expect(handovers.raiseFromMobile).toHaveBeenCalledTimes(1);
   });
 
   it('advances the project when an authorized admin approves an employee request', async () => {
@@ -234,6 +332,27 @@ describe('Mobile handover workflow', () => {
     expect(handovers.recordDirectStageAdvance).not.toHaveBeenCalled();
   });
 
+  it('allows a Department Head to request advance for an authorized department project', async () => {
+    const departmentHeadId = new Types.ObjectId().toHexString();
+
+    await service.requestStageAdvance(
+      projectId,
+      toStageId.toHexString(),
+      {
+        _id: departmentHeadId,
+        roleName: 'Department Head',
+        department: fromStageId,
+        rolePermissions: [PERMISSIONS.PROJECTS_ADVANCE_STAGE, PERMISSIONS.HANDOVERS_RAISE],
+      },
+    );
+
+    expect(projectAccess.assertAccess).toHaveBeenCalledWith(
+      projectId,
+      expect.objectContaining({ roleName: 'Department Head' }),
+    );
+    expect(handovers.createStageAdvanceRequest).toHaveBeenCalledTimes(1);
+  });
+
   it('blocks an employee stage request while one of their current-stage tasks is incomplete', async () => {
     const employeeId = new Types.ObjectId().toHexString();
     project.assignedTeam = [new Types.ObjectId(employeeId)];
@@ -248,7 +367,7 @@ describe('Mobile handover workflow', () => {
           rolePermissions: [PERMISSIONS.PROJECTS_ADVANCE_STAGE, PERMISSIONS.HANDOVERS_RAISE],
         },
       ),
-    ).rejects.toThrow('project.tasks_incomplete');
+    ).rejects.toThrow('Complete the assigned tasks first.');
 
     expect(handovers.createStageAdvanceRequest).not.toHaveBeenCalled();
     expect(project.currentStage?.toString()).toBe(fromStageId.toHexString());

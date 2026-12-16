@@ -26,6 +26,8 @@ interface Props {
   userId: string | null;
   /** Admins can assign tasks across projects and departments. */
   canAssignToOthers?: boolean;
+  /** Department Heads may assign only within this authenticated department. */
+  departmentHeadDepartmentId?: string | null;
   onCreated: () => void;
 }
 
@@ -115,8 +117,10 @@ function CalendarPicker({ visible, value, onChange, onClose }: { visible: boolea
 }
 
 /** Create a task. Admins choose its project, department, employee and calendar date. */
-export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignToOthers = false, onCreated }: Props) {
+export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignToOthers = false, departmentHeadDepartmentId, onCreated }: Props) {
   const { t, i18n } = useTranslation();
+  const isDepartmentHead = Boolean(departmentHeadDepartmentId);
+  const canAssignTasks = canAssignToOthers || isDepartmentHead;
   const [projectId, setProjectId] = useState('');
   const [title, setTitle] = useState('');
   const [dueDateValue, setDueDateValue] = useState<Date | null>(null);
@@ -147,7 +151,7 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
   }, [visible, projects]);
 
   useEffect(() => {
-    if (!visible || !canAssignToOthers) return;
+    if (!visible || !canAssignTasks) return;
     let cancelled = false;
     setLoadingDepartments(true);
     api.get<DepartmentOption[]>('/departments')
@@ -155,10 +159,10 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
       .catch(() => { if (!cancelled) setError(t('tasks.loadDepartmentsFailed')); })
       .finally(() => { if (!cancelled) setLoadingDepartments(false); });
     return () => { cancelled = true; };
-  }, [visible, canAssignToOthers, t]);
+  }, [visible, canAssignTasks, t]);
 
   useEffect(() => {
-    if (!visible || !canAssignToOthers || !assignmentMode || !departmentId) {
+    if (!visible || !canAssignTasks || !assignmentMode || !projectId || !departmentId) {
       setEmployees([]);
       setAssignedToId('');
       return;
@@ -167,22 +171,24 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
     setLoadingEmployees(true);
     setEmployees([]);
     setAssignedToId('');
-    api.get<EmployeeOption[]>('/users', { params: { departmentId, isActive: true } })
+    api.get<EmployeeOption[]>(`/projects/${projectId}/task-assignees`, { params: { departmentId } })
       .then((res) => { if (!cancelled) setEmployees(res.data); })
       .catch(() => { if (!cancelled) setError(t('tasks.loadEmployeesFailed')); })
       .finally(() => { if (!cancelled) setLoadingEmployees(false); });
     return () => { cancelled = true; };
-  }, [visible, canAssignToOthers, assignmentMode, departmentId, t]);
+  }, [visible, canAssignTasks, assignmentMode, projectId, departmentId, t]);
 
   const project = projects.find((p) => p._id === projectId);
   const projectDepartmentId = project ? stageId(project) : undefined;
-  const projectDepartments = departments.filter((d) => d._id === projectDepartmentId);
+  const projectDepartments = isDepartmentHead
+    ? departments.filter((d) => d._id === departmentHeadDepartmentId)
+    : departments.filter((d) => d._id === projectDepartmentId);
   const department = projectDepartments.find((d) => d._id === departmentId);
   const employee = employees.find((e) => e._id === assignedToId);
 
   function selectProject(id: string) {
     setProjectId(id);
-    setDepartmentId('');
+    setDepartmentId(isDepartmentHead ? departmentHeadDepartmentId ?? '' : '');
     setAssignedToId('');
     setEmployees([]);
     setDropdown(null);
@@ -240,17 +246,17 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
 
       {assignmentMode ? (
         <>
-          {canAssignToOthers ? <Pressable accessibilityRole="button" onPress={() => { setAssignmentMode(false); setDepartmentId(''); setAssignedToId(''); setEmployees([]); setDropdown(null); }} style={styles.assignmentLink}><Ionicons name="arrow-back" size={17} color={colors.primary} /><Text style={styles.assignmentLinkText}>{t('tasks.myTaskMode')}</Text></Pressable> : null}
+          {canAssignTasks ? <Pressable accessibilityRole="button" onPress={() => { setAssignmentMode(false); setDepartmentId(''); setAssignedToId(''); setEmployees([]); setDropdown(null); }} style={styles.assignmentLink}><Ionicons name="arrow-back" size={17} color={colors.primary} /><Text style={styles.assignmentLinkText}>{t('tasks.myTaskMode')}</Text></Pressable> : null}
           <Text style={styles.label}>{t('tasks.department')}</Text>
           <Dropdown
             value={department?.name ?? ''}
             placeholder={!projectId ? t('tasks.chooseProjectFirst') : projectDepartments.length ? t('tasks.selectDepartment') : t('tasks.noDepartmentsForProject')}
             expanded={dropdown === 'department'}
             loading={loadingDepartments}
-            disabled={!projectId || !projectDepartments.length || loadingDepartments}
+            disabled={!projectId || !projectDepartments.length || loadingDepartments || isDepartmentHead}
             onPress={() => setDropdown(dropdown === 'department' ? null : 'department')}
           >
-            {projectDepartments.map((d) => <DropdownOption key={d._id} label={d.name} selected={departmentId === d._id} onPress={() => { setDepartmentId(d._id); setDropdown(null); setError(''); }} />)}
+            {projectDepartments.map((d) => <DropdownOption key={d._id} label={d.name} selected={departmentId === d._id} onPress={() => { setDepartmentId(d._id); setAssignedToId(''); setDropdown(null); setError(''); }} />)}
           </Dropdown>
           <Text style={styles.label}>{t('tasks.assignedTo')}</Text>
           <Dropdown
@@ -267,7 +273,7 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
         </>
       ) : null}
 
-      {!assignmentMode && canAssignToOthers ? <Pressable accessibilityRole="button" onPress={() => { setAssignmentMode(true); setError(''); }} style={styles.assignmentLink}><Ionicons name="person-add-outline" size={17} color={colors.primary} /><Text style={styles.assignmentLinkText}>{t('tasks.assignToEmployee')}</Text></Pressable> : null}
+      {!assignmentMode && canAssignTasks ? <Pressable accessibilityRole="button" onPress={() => { setAssignmentMode(true); setDepartmentId(isDepartmentHead ? departmentHeadDepartmentId ?? '' : ''); setAssignedToId(''); setError(''); }} style={styles.assignmentLink}><Ionicons name="person-add-outline" size={17} color={colors.primary} /><Text style={styles.assignmentLinkText}>{t('tasks.assignToEmployee')}</Text></Pressable> : null}
 
       <Text style={styles.label}>{t('tasks.dueDate')}</Text>
       <View style={styles.dateInputRow}>

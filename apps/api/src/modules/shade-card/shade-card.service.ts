@@ -398,4 +398,5 @@ export class ShadeCardService implements OnModuleInit {
     const customerAt = customer.createdAt ? new Date(customer.createdAt).getTime() : 0;
     return customer.status === 'rejected' || mdAt > customerAt;
   }
+
 }

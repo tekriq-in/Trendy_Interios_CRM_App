@@ -6,19 +6,64 @@ import { Task, TaskDocument } from './schemas/task.schema';
 import { ActivityLogService } from '../activity-log/activity-log.service';
 import { PERMISSIONS } from '@ti/shared';
 import { ProjectAccessService } from '../../common/access/project-access.service';
+import { Project, ProjectDocument } from '../projects/schemas/project.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
+
+type TaskActor = {
+  _id: string;
+  rolePermissions: string[];
+  roleName?: string;
+  department?: string | Types.ObjectId | { _id?: string; id?: string } | null;
+};
 
 @Injectable()
 export class TasksService {
   constructor(
     @InjectModel(Task.name) private taskModel: Model<TaskDocument>,
+    @InjectModel(Project.name) private projectModel: Model<ProjectDocument>,
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
     private activityLog: ActivityLogService,
     private eventEmitter: EventEmitter2,
     private access: ProjectAccessService,
   ) {}
 
-  async findByProject(projectId: string, user: { _id: string; rolePermissions: string[] }) {
+  async findTaskAssignees(
+    projectId: string,
+    departmentId: string,
+    actor: TaskActor,
+  ) {
+    if (!Types.ObjectId.isValid(projectId)) throw new NotFoundException('project.not_found');
+    if (!Types.ObjectId.isValid(departmentId)) throw new BadRequestException('task.department_invalid');
+
+    const actorDepartmentId = this.getDepartmentId(actor.department);
+    if (actor.roleName === 'Department Head' && actorDepartmentId !== departmentId) {
+      throw new ForbiddenException('task.department_not_allowed');
+    }
+
+    // Use the same project scope for listing, detail access, and assignment.
+    const projectFilter: Record<string, unknown> = {
+      _id: new Types.ObjectId(projectId),
+      ...this.access.projectScopeFilter({ ...actor, department: actorDepartmentId }),
+    };
+    const project = await this.projectModel.findOne(projectFilter).select('assignedTeam').lean();
+    if (!project) throw new NotFoundException('project.not_found');
+    const assignedTeam = project.assignedTeam ?? [];
+    if (assignedTeam.length === 0) return [];
+
+    return this.userModel
+      .find({
+        _id: { $in: assignedTeam },
+        department: new Types.ObjectId(departmentId),
+        isActive: true,
+      })
+      .select('_id name email')
+      .sort({ name: 1 })
+      .lean();
+  }
+
+  async findByProject(projectId: string, user: TaskActor) {
     // Employees may only open projects they are assigned to (answers 404 otherwise).
-    await this.access.assertAccess(projectId, user);
+    await this.access.assertAccess(projectId, { ...user, department: this.getDepartmentId(user.department) });
     const hasReadAll = user.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL);
     const filter: Record<string, unknown> = { project: new Types.ObjectId(projectId) };
     if (!hasReadAll) {
@@ -41,10 +86,29 @@ export class TasksService {
       dueDate?: Date;
       offlineCreatedAt?: Date;
     },
-    actor: { _id: string; rolePermissions: string[] },
+    actor: TaskActor,
   ) {
     const actorId = actor._id;
-    await this.access.assertAccess(projectId, actor);
+    const actorDepartmentId = this.getDepartmentId(actor.department);
+    await this.access.assertAccess(projectId, { ...actor, department: actorDepartmentId });
+    if (actor.roleName === 'Department Head' && actorDepartmentId !== dto.departmentId) {
+      throw new ForbiddenException('task.department_not_allowed');
+    }
+    if (!Types.ObjectId.isValid(dto.departmentId) || !Types.ObjectId.isValid(dto.assignedToId)) {
+      throw new BadRequestException('task.assignee_not_in_project_department');
+    }
+    const project = await this.projectModel.findById(projectId).select('assignedTeam').lean();
+    const assignedTeam = project?.assignedTeam ?? [];
+    const assignedToObjectId = new Types.ObjectId(dto.assignedToId);
+    const eligibleAssignee = assignedTeam.some((userId) => String(userId) === String(assignedToObjectId))
+      ? await this.userModel.exists({
+        _id: assignedToObjectId,
+        department: new Types.ObjectId(dto.departmentId),
+        isActive: true,
+      })
+      : null;
+    if (!eligibleAssignee) throw new BadRequestException('task.assignee_not_in_project_department');
+
     const task = await this.taskModel.create({
       project: new Types.ObjectId(projectId),
       department: new Types.ObjectId(dto.departmentId),
@@ -68,15 +132,25 @@ export class TasksService {
     return task;
   }
 
+  private getDepartmentId(department: TaskActor['department']): string | undefined {
+    if (typeof department === 'string') return department;
+    if (department instanceof Types.ObjectId) return department.toHexString();
+    if (department && typeof department === 'object') {
+      const id = department._id ?? department.id;
+      return id ? String(id) : undefined;
+    }
+    return undefined;
+  }
+
   async update(
     id: string,
     dto: { title?: string; status?: string; assignedToId?: string; dueDate?: Date; photoId?: string },
-    actor: { _id: string; rolePermissions: string[] },
+    actor: TaskActor,
   ) {
     const task = await this.taskModel.findById(id);
     if (!task) throw new NotFoundException('task.not_found');
     // Having tasks:edit is not enough: the task must belong to a project the actor can see.
-    await this.access.assertAccess(String(task.project), actor);
+    await this.access.assertAccess(String(task.project), { ...actor, department: this.getDepartmentId(actor.department) });
 
     const isAssigned = task.assignedTo.toString() === actor._id;
     const canEdit =
@@ -123,13 +197,13 @@ export class TasksService {
     return updated;
   }
 
-  async remove(id: string, actor: { _id: string; rolePermissions: string[] }) {
+  async remove(id: string, actor: TaskActor) {
     if (!actor.rolePermissions.includes(PERMISSIONS.TASKS_DELETE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
     const existing = await this.taskModel.findById(id).select('project').lean();
     if (!existing) throw new NotFoundException('task.not_found');
-    await this.access.assertAccess(String(existing.project), actor);
+    await this.access.assertAccess(String(existing.project), { ...actor, department: this.getDepartmentId(actor.department) });
     const task = await this.taskModel.findByIdAndDelete(id);
     if (!task) throw new NotFoundException('task.not_found');
 

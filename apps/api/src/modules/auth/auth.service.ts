@@ -117,6 +117,7 @@ export class AuthService {
       const user = await this.userModel
         .findOne({ _id: payload.sub, refreshTokens: refreshToken, isActive: true })
         .populate<{ role: { _id: string; permissions: string[]; name: string } }>('role', 'permissions name')
+        .populate<{ department: { _id: string; name: string } | null }>('department', 'name')
         .lean();
 
       if (!user) throw new UnauthorizedException('auth.invalid_token');

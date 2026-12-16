@@ -15,6 +15,9 @@ export class Blocker {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
   raisedBy: Types.ObjectId;
 
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  resolver?: Types.ObjectId;
+
   @Prop({ required: true, trim: true })
   title: string;
 

@@ -72,10 +72,125 @@ export class UsersService {
     private chatGroups: ChatGroupsService,
   ) {}
 
-  async findAll(query: { departmentId?: string; isActive?: boolean } = {}) {
+  private async departmentHeadVisibilityFilter(actor?: { _id: string; roleName?: string; department?: string | null }) {
+    if (actor?.roleName !== 'Department Head') return null;
+    if (!actor.department || !Types.ObjectId.isValid(String(actor.department))) {
+      return { _id: { $in: [] } };
+    }
+
+    const visibleRoles = await this.roleModel
+      .find({ name: { $in: ['Department Head', 'GM', 'MD'] } })
+      .select('_id name')
+      .lean() as Array<{ _id: Types.ObjectId; name: string }>;
+    const ancestorIds: Types.ObjectId[] = [];
+    const seen = new Set<string>([actor._id]);
+    let parentId: Types.ObjectId | string | null | undefined = undefined;
+    const current = await this.userModel.findById(actor._id).select('reportsTo').lean() as { reportsTo?: Types.ObjectId | null } | null;
+    parentId = current?.reportsTo;
+    while (parentId) {
+      const id = String(parentId);
+      if (!Types.ObjectId.isValid(id) || seen.has(id)) break;
+      seen.add(id);
+      ancestorIds.push(new Types.ObjectId(id));
+      const parent = await this.userModel.findById(id).select('reportsTo').lean() as { reportsTo?: Types.ObjectId | null } | null;
+      parentId = parent?.reportsTo;
+    }
+
+    return {
+      $or: [
+        { department: new Types.ObjectId(String(actor.department)) },
+        ...(visibleRoles.length > 0 ? [{ role: { $in: visibleRoles.map((role) => role._id) } }] : []),
+        ...(ancestorIds.length > 0 ? [{ _id: { $in: ancestorIds } }] : []),
+      ],
+    };
+  }
+
+  private async departmentHeadOrderedIds(actor: { _id: string; department?: string | null }): Promise<string[]> {
+    const ordered: string[] = [];
+    const seen = new Set<string>([actor._id]);
+    let parentId: Types.ObjectId | string | null | undefined;
+    const current = await this.userModel.findById(actor._id).select('reportsTo').lean() as { reportsTo?: Types.ObjectId | null } | null;
+    parentId = current?.reportsTo;
+    while (parentId) {
+      const id = String(parentId);
+      if (!Types.ObjectId.isValid(id) || seen.has(id)) break;
+      seen.add(id);
+      ordered.push(id);
+      const parent = await this.userModel.findById(id).select('reportsTo').lean() as { reportsTo?: Types.ObjectId | null } | null;
+      parentId = parent?.reportsTo;
+    }
+
+    const hierarchyRoles = await this.roleModel
+      .find({ name: { $in: ['GM', 'MD'] } })
+      .select('_id name')
+      .lean() as Array<{ _id: Types.ObjectId; name: string }>;
+    const roleRank = new Map([['GM', 0], ['MD', 1]]);
+    hierarchyRoles.sort((a, b) => (roleRank.get(a.name) ?? 99) - (roleRank.get(b.name) ?? 99));
+    const higherAuthorityRoleIds: string[] = [];
+    for (const role of hierarchyRoles) {
+      const authorities = await this.userModel.find({ role: role._id }).select('_id').lean() as Array<{ _id: Types.ObjectId }>;
+      higherAuthorityRoleIds.push(...authorities.map((authority) => String(authority._id)));
+    }
+    for (const id of higherAuthorityRoleIds) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        ordered.push(id);
+      }
+    }
+
+    const headRole = await this.roleModel.findOne({ name: 'Department Head' }).select('_id').lean();
+    const heads = headRole
+      ? await this.userModel.find({ role: headRole._id }).select('_id').lean() as Array<{ _id: Types.ObjectId }>
+      : [];
+    for (const head of heads) {
+      const id = String(head._id);
+      if (!seen.has(id)) {
+        seen.add(id);
+        ordered.push(id);
+      }
+    }
+
+    if (actor.department && Types.ObjectId.isValid(String(actor.department))) {
+      const departmentUsers = await this.userModel
+        .find({ department: new Types.ObjectId(String(actor.department)) })
+        .select('_id')
+        .lean() as Array<{ _id: Types.ObjectId }>;
+      for (const user of departmentUsers) {
+        const id = String(user._id);
+        if (!seen.has(id)) {
+          seen.add(id);
+          ordered.push(id);
+        }
+      }
+    }
+    return ordered;
+  }
+
+  async findAll(
+    query: { departmentId?: string; isActive?: boolean } = {},
+    actor?: { _id: string; roleName?: string; department?: string | null },
+  ) {
     const filter: Record<string, unknown> = {};
     if (query.departmentId) filter.department = new Types.ObjectId(query.departmentId);
     if (query.isActive !== undefined) filter.isActive = query.isActive;
+
+    const visibilityFilter = await this.departmentHeadVisibilityFilter(actor);
+    if (visibilityFilter) {
+      const scopedFilter = Object.keys(filter).length > 0
+        ? { $and: [filter, visibilityFilter] }
+        : visibilityFilter;
+      const users = await this.userModel
+        .find(scopedFilter)
+        .populate('role', 'name permissions')
+        .populate('department', 'name')
+        .populate('reportsTo', 'name email')
+        .select('-passwordHash -refreshTokens -mfaSecret')
+        .lean() as Array<Record<string, unknown> & { _id: Types.ObjectId }>;
+      const order = await this.departmentHeadOrderedIds(actor as { _id: string; department?: string | null });
+      const rank = new Map(order.map((id, index) => [id, index]));
+      return users.sort((a, b) => (rank.get(String(a._id)) ?? Number.MAX_SAFE_INTEGER)
+        - (rank.get(String(b._id)) ?? Number.MAX_SAFE_INTEGER));
+    }
 
     return this.userModel
       .find(filter)
@@ -98,9 +213,10 @@ export class UsersService {
       .lean();
   }
 
-  async findById(id: string) {
+  async findById(id: string, actor?: { _id: string; roleName?: string; department?: string | null }) {
+    const visibilityFilter = await this.departmentHeadVisibilityFilter(actor);
     const user = await this.userModel
-      .findById(id)
+      .findOne(visibilityFilter ? { $and: [{ _id: id }, visibilityFilter] } : { _id: id })
       .populate('role', 'name permissions')
       .populate('department', 'name')
       .populate('reportsTo', 'name email')
@@ -111,7 +227,25 @@ export class UsersService {
     return user;
   }
 
-  async create(dto: CreateUserDto, actorId: string) {
+  async create(
+    dto: CreateUserDto,
+    actorId: string,
+    actor?: { _id: string; roleName?: string; department?: string | null },
+  ) {
+    let departmentId = dto.departmentId;
+    let reportsToId = dto.reportsToId;
+    if (actor?.roleName === 'Department Head') {
+      if (!actor.department || !Types.ObjectId.isValid(String(actor.department))) {
+        throw new ForbiddenException('user.department_required');
+      }
+      const targetRole = await this.roleModel.findById(dto.roleId).select('name').lean() as { name?: string } | null;
+      if (targetRole?.name !== 'Employee') {
+        throw new ForbiddenException('user.department_head_can_create_employees_only');
+      }
+      departmentId = String(actor.department);
+      reportsToId = actorId;
+    }
+
     const existing = await this.userModel.findOne({ email: dto.email.toLowerCase() });
     if (existing) throw new ConflictException('user.email_taken');
     if (dto.phone && await this.userModel.findOne({ phone: dto.phone })) {
@@ -128,8 +262,8 @@ export class UsersService {
         phone: dto.phone,
         passwordHash,
         role: new Types.ObjectId(dto.roleId),
-        department: dto.departmentId ? new Types.ObjectId(dto.departmentId) : undefined,
-        reportsTo: dto.reportsToId ? new Types.ObjectId(dto.reportsToId) : undefined,
+        department: departmentId ? new Types.ObjectId(departmentId) : undefined,
+        reportsTo: reportsToId ? new Types.ObjectId(reportsToId) : undefined,
         preferredLanguage: dto.preferredLanguage ?? 'en',
         createdBy: new Types.ObjectId(actorId),
       });
@@ -137,8 +271,8 @@ export class UsersService {
       throwDuplicateUserConflict(error);
     }
 
-    if (dto.departmentId) {
-      await this.chatGroups.addDepartmentMember(dto.departmentId, String(user._id));
+    if (departmentId) {
+      await this.chatGroups.addDepartmentMember(departmentId, String(user._id));
     }
 
     await this.activityLog.record({
@@ -490,9 +624,10 @@ export class UsersService {
     }
   }
 
-  async getOrgChart() {
+  async getOrgChart(actor?: { _id: string; roleName?: string; department?: string | null }) {
+    const visibilityFilter = await this.departmentHeadVisibilityFilter(actor);
     const users = await this.userModel
-      .find({ isActive: true })
+      .find(visibilityFilter ? { $and: [{ isActive: true }, visibilityFilter] } : { isActive: true })
       .populate('role', 'name')
       .populate('department', 'name')
       .select('-passwordHash -refreshTokens -mfaSecret')

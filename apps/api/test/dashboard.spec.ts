@@ -97,6 +97,35 @@ describe('DashboardService', () => {
     );
   });
 
+  it('limits Department Head blocker summaries to employees in their department', async () => {
+    const departmentId = new Types.ObjectId();
+    const employeeIds = [new Types.ObjectId(), new Types.ObjectId()];
+    const blockersQuery = {
+      populate: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue([]),
+    };
+    mockUserModel.find.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(employeeIds.map((_id) => ({ _id }))),
+    });
+    mockBlockerModel.find.mockReturnValue(blockersQuery);
+
+    await service.getBlockersSummary({}, {
+      _id: new Types.ObjectId().toHexString(),
+      roleName: 'Department Head',
+      department: departmentId,
+      rolePermissions: [PERMISSIONS.PROJECTS_READ_OWN],
+    });
+
+    expect(mockUserModel.find).toHaveBeenCalledWith({ department: departmentId });
+    expect(mockProjectModel.find).not.toHaveBeenCalled();
+    expect(mockBlockerModel.find).toHaveBeenCalledWith({
+      status: { $in: ['open', 'sla_triggered'] },
+      raisedBy: { $in: employeeIds },
+    });
+  });
+
   it('includes projects with task activity in the selected date range', async () => {
     const projectId = '507f1f77bcf86cd799439011';
     const activityQuery = {

@@ -58,13 +58,17 @@ export class NotificationEventsService {
   }
 
   @OnEvent('blocker.raised')
-  async onBlockerRaised(payload: { blockerId: string; projectId: string; title: string }) {
+  async onBlockerRaised(payload: { blockerId: string; projectId: string; title: string; resolverId?: string }) {
     try {
       const tokens = await this.tokensForPermission(PERMISSIONS.BLOCKERS_TRIGGER_SLA);
-      if (!tokens.length) return;
+      const resolver = payload.resolverId
+        ? await this.userModel.findById(payload.resolverId).select('fcmToken').lean() as { fcmToken?: string } | null
+        : null;
+      const recipients = [...new Set([...tokens, ...(resolver?.fcmToken ? [resolver.fcmToken] : [])])];
+      if (!recipients.length) return;
 
       await this.notifications.sendToMany(
-        tokens,
+        recipients,
         '🚫 Blocker Raised',
         payload.title,
         { type: 'blocker', blockerId: payload.blockerId, projectId: payload.projectId },

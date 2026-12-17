@@ -5,6 +5,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { HandoversService } from '../src/modules/handovers/handovers.service';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 import { PERMISSIONS } from '@ti/shared';
+import { ForbiddenException } from '@nestjs/common';
 import { ProjectAccessService } from '../src/common/access/project-access.service';
 import { ProjectsService } from '../src/modules/projects/projects.service';
 
@@ -219,6 +220,34 @@ describe('Handover Rules', () => {
         actor,
       ),
     ).rejects.toThrow('auth.insufficient_permissions');
+  });
+
+  it('forbids HR from creating handovers even when the permission is present', async () => {
+    const actor = { _id: actorId, roleName: 'HR', rolePermissions: [PERMISSIONS.HANDOVERS_RAISE] };
+    const dto = {
+      projectId: new Types.ObjectId().toHexString(),
+      fromDepartmentId: new Types.ObjectId().toHexString(),
+      toDepartmentId: new Types.ObjectId().toHexString(),
+      proofFileIds: [new Types.ObjectId().toHexString()],
+    };
+
+    await expect(service.raise(dto, actor)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.raiseFromMobile(dto, actor)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(mockHandoverModel.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps separately authorized HR stage-advance requests available', async () => {
+    mockHandoverModel.create.mockResolvedValue({ _id: new Types.ObjectId() });
+    await expect(service.createStageAdvanceRequest({
+      projectId: new Types.ObjectId().toHexString(),
+      fromDepartmentId: new Types.ObjectId().toHexString(),
+      toDepartmentId: new Types.ObjectId().toHexString(),
+      actor: {
+        _id: actorId,
+        roleName: 'HR',
+        rolePermissions: [PERMISSIONS.PROJECTS_ADVANCE_STAGE, PERMISSIONS.HANDOVERS_RAISE],
+      },
+    })).resolves.toBeDefined();
   });
 
   it('throws BadRequestException when confirming non-draft handover', async () => {

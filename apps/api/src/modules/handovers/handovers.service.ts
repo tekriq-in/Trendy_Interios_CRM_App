@@ -14,6 +14,7 @@ import { ActivityLogService } from '../activity-log/activity-log.service';
 import { PERMISSIONS } from '@ti/shared';
 import { ProjectAccessService, type Actor } from '../../common/access/project-access.service';
 import { ProjectsService } from '../projects/projects.service';
+import { isHrRole } from '../../common/auth/role.utils';
 
 function isDuplicateKeyError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
@@ -196,6 +197,7 @@ export class HandoversService {
     },
     actor: HandoverActor,
   ) {
+    if (isHrRole(actor.roleName)) throw new ForbiddenException('auth.insufficient_permissions');
     if (!actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_RAISE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
@@ -346,6 +348,7 @@ export class HandoversService {
     },
     actor: HandoverActor,
   ) {
+    if (isHrRole(actor.roleName)) throw new ForbiddenException('auth.insufficient_permissions');
     if (!actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_RAISE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }

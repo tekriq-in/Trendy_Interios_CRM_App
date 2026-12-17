@@ -8,6 +8,9 @@ import { SkeletonRow } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FileUpload, UploadedFile } from '@/components/ui/FileUpload';
 import { FileViewerModal } from '@/components/ui/FileViewerModal';
+import { PERMISSIONS } from '@ti/shared';
+import { usePermissions } from '@/lib/usePermissions';
+import { useAuthStore } from '@/store/auth.store';
 
 interface NameObj { name: string; roleName?: string; }
 interface ProjectObj { _id: string; title: string; }
@@ -68,6 +71,11 @@ function roleNameOf(v: NameObj | string | undefined) {
 }
 
 export default function HandoversPage() {
+  const { hasPermission } = usePermissions();
+  const authUser = useAuthStore((state) => state.user);
+  const normalizedRole = authUser?.role.trim().toLowerCase();
+  const canRaiseHandover = hasPermission(PERMISSIONS.HANDOVERS_RAISE)
+    && !['hr', 'human resources', 'human resource'].includes(normalizedRole ?? '');
   const qc = useQueryClient();
   const fileViewer = useFileViewer();
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -276,16 +284,16 @@ export default function HandoversPage() {
           <h1 className="text-2xl font-bold text-slate-900">Handovers</h1>
           <p className="text-sm text-slate-500 mt-0.5">Raise handovers from web or mobile — confirm and accept them here.</p>
         </div>
-        <button
+        {canRaiseHandover && <button
           onClick={() => { setShowRaise(true); setRaiseForm(EMPTY_RAISE); setProofFiles([]); setRaiseErr(''); }}
           className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition-colors"
         >
           <Plus className="w-4 h-4" /> Raise Handover
-        </button>
+        </button>}
       </div>
 
       {/* Raise Handover Modal */}
-      {showRaise && (
+      {showRaise && canRaiseHandover && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 pt-12 px-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg mb-8">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
@@ -355,7 +363,7 @@ export default function HandoversPage() {
             icon={PackageCheck}
             title="No handovers yet"
             description="Raise a handover when a project is ready to move from one department to the next. A proof photo is required."
-            action={{ label: 'Raise Handover', onClick: () => { setShowRaise(true); setRaiseForm(EMPTY_RAISE); setProofFiles([]); setRaiseErr(''); } }}
+            action={canRaiseHandover ? { label: 'Raise Handover', onClick: () => { setShowRaise(true); setRaiseForm(EMPTY_RAISE); setProofFiles([]); setRaiseErr(''); } } : undefined}
           />
         </div>
       ) : (

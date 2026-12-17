@@ -256,12 +256,9 @@ export default function ProjectDetailPage({ params }: Props) {
         departmentId: form.departmentId,
         assignedToId: form.assignedToId,
         dueDate: form.dueDate || undefined,
+        photoIds: taskPhotos.map((photo) => photo._id),
       }),
-    onSuccess: async (res) => {
-      // Attach photos if any
-      for (const photo of taskPhotos) {
-        await apiClient.patch(`/tasks/${res.data._id}`, { photoId: photo._id });
-      }
+    onSuccess: async () => {
       qc.invalidateQueries({ queryKey: ['tasks', id] });
       qc.invalidateQueries({ queryKey: ['handover-eligibility', id] });
       toast('success', 'Task created.');
@@ -636,9 +633,10 @@ export default function ProjectDetailPage({ params }: Props) {
             <div className="space-y-2">
               {tasks.map((task) => {
                 const nextStatus = task.status === 'pending' ? 'in_progress' : task.status === 'in_progress' ? 'done' : null;
+                const assignedToId = typeof task.assignedTo === 'object' ? task.assignedTo?._id : task.assignedTo;
                 return (
                   <div key={task._id} className="flex items-center gap-3 bg-slate-50 rounded-lg px-3 py-2.5">
-                    {canEditTask ? <button
+                    {canEditTask && assignedToId === authUser?.id ? <button
                       onClick={() => nextStatus && toggleTaskMut.mutate({ taskId: task._id, status: nextStatus })}
                       className={`w-4 h-4 rounded-full shrink-0 border-2 flex items-center justify-center transition-colors ${
                         task.status === 'done' ? 'bg-emerald-500 border-emerald-500' :

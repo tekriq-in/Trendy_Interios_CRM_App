@@ -258,6 +258,7 @@ export default function ProjectDetailScreen() {
 
   const taskCompletionRequired = currentUser?.role === 'Employee' || currentUser?.role === 'Department Head';
   const canRaiseHandover =
+    !['hr', 'human resources', 'human resource'].includes(currentUser?.role.trim().toLowerCase() ?? '') &&
     can(PERMISSIONS.HANDOVERS_RAISE) &&
     !!currentStage &&
     !!nextStage &&
@@ -408,6 +409,9 @@ export default function ProjectDetailScreen() {
               task={task}
               busy={taskActions.busyId === task._id}
               canEdit={canEditTasks}
+              canAct={(typeof task.assignedTo === 'object'
+                ? task.assignedTo?._id
+                : task.assignedTo) === currentUserId}
               onStart={() => taskActions.setStatus(task._id, 'in_progress')}
               onDone={() => taskActions.setStatus(task._id, 'done')}
               onPhoto={() => setPhotoTarget({ taskId: task._id })}

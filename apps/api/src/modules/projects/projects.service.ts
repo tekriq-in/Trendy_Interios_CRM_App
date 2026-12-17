@@ -19,6 +19,7 @@ import { ChatGroupsService } from '../chat-groups/chat-groups.service';
 import { HandoversService } from '../handovers/handovers.service';
 import { ProjectAccessService } from '../../common/access/project-access.service';
 import { PERMISSIONS, DEFAULT_STAGE_WEIGHTS } from '@ti/shared';
+import { isHrRole } from '../../common/auth/role.utils';
 
 import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto';
 export { CreateProjectDto, UpdateProjectDto };
@@ -653,6 +654,9 @@ export class ProjectsService {
     },
     actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | null },
   ) {
+    if (isHrRole(actor.roleName)) {
+      throw new ForbiddenException('auth.insufficient_permissions');
+    }
     if (!actor.rolePermissions.includes(PERMISSIONS.HANDOVERS_RAISE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }

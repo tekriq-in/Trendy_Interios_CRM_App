@@ -190,13 +190,15 @@ export default function ProjectDetailScreen() {
     if (!nextStage) return;
     setAdvancingStage(true);
     try {
-      const res = await api.patch<{ pending?: boolean; success?: boolean }>(`/projects/${id}/advance`, { nextStageId: nextStage._id });
-      if (res.data.pending) {
+      await api.post(`/projects/${id}/${canAdvanceDirect ? 'advance-stage' : 'request-stage-advance'}`, {
+        nextStageId: nextStage._id,
+      });
+      if (!canAdvanceDirect) {
         showToast(t('project.advancePending'), 'info');
       } else {
         showToast(t('project.stageAdvanced'), 'success');
-        void load();
       }
+      void load();
     } catch (err) {
       showToast(describeApiError(err, t('common.checkConnection')), 'error');
     } finally {

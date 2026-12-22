@@ -270,6 +270,7 @@ export default function ProjectDetailScreen() {
   const canManageDepartmentTeam = currentUser?.role === 'Department Head'
     && Boolean(currentUser.departmentId)
     && can(PERMISSIONS.PROJECTS_READ_OWN);
+  const canManageProjectTeam = can(PERMISSIONS.PROJECTS_EDIT) || canManageDepartmentTeam;
   const canAdvanceStage = can(PERMISSIONS.PROJECTS_ADVANCE_STAGE) && !!nextStage;
   const canAdvanceDirect = can(PERMISSIONS.APPROVALS_DECIDE) && canAdvanceStage;
 
@@ -284,13 +285,14 @@ export default function ProjectDetailScreen() {
     setTeamBusy(true);
     try {
       const res = await api.get<TeamMember[]>('/users', {
-        params: { departmentId: currentUser?.departmentId, isActive: true },
+        params: { ...(canManageDepartmentTeam && !can(PERMISSIONS.PROJECTS_EDIT) ? { departmentId: currentUser?.departmentId } : {}), isActive: true },
       });
       const candidates = res.data.filter((member) =>
+        !canManageDepartmentTeam || can(PERMISSIONS.PROJECTS_EDIT) ||
         (typeof member.role === 'object' ? member.role?.name : member.role) === 'Employee',
       );
       const ownAssigned = (project.assignedTeam ?? [])
-        .filter((member) => memberDepartmentId(member) === currentUser?.departmentId)
+        .filter((member) => can(PERMISSIONS.PROJECTS_EDIT) || memberDepartmentId(member) === currentUser?.departmentId)
         .map((member) => member._id);
       setTeamCandidates(candidates);
       setSelectedTeamIds(ownAssigned);
@@ -336,12 +338,12 @@ export default function ProjectDetailScreen() {
           {dueFmt ? <Text style={styles.target}>{t('project.targetDate')}: {dueFmt}</Text> : null}
         </Card>
 
-        {canManageDepartmentTeam ? (
+        {canManageProjectTeam ? (
           <Card>
             <View style={styles.rowBetween}>
               <View style={styles.flex}>
                 <Text style={font.bodyStrong}>{t('project.assignedTeam')}</Text>
-                <Text style={font.caption}>{project.assignedTeam?.length ?? 0} · {currentUser?.departmentName}</Text>
+                <Text style={font.caption}>{project.assignedTeam?.length ?? 0}{!can(PERMISSIONS.PROJECTS_EDIT) && currentUser?.departmentName ? ` · ${currentUser.departmentName}` : ''}</Text>
               </View>
               <Button
                 label={teamBusy ? t('common.loading') : t('project.manageTeam')}
@@ -538,7 +540,7 @@ export default function ProjectDetailScreen() {
                 <Ionicons name="close" size={24} color={colors.textSubtle} />
               </Pressable>
             </View>
-            <Text style={[font.caption, styles.teamHelp]}>{currentUser?.departmentName}</Text>
+            {!can(PERMISSIONS.PROJECTS_EDIT) && <Text style={[font.caption, styles.teamHelp]}>{currentUser?.departmentName}</Text>}
             <ScrollView style={styles.teamList}>
               {teamCandidates.length === 0 ? (
                 <Text style={styles.empty}>{t('project.noTeamCandidates')}</Text>

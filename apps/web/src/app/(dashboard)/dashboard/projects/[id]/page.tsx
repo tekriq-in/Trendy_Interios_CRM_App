@@ -143,8 +143,10 @@ export default function ProjectDetailPage({ params }: Props) {
   });
 
   const { data: allUsers = [] } = useQuery<TeamMember[]>({
-    queryKey: ['project-team-candidates', id, authUser?.id, ownDepartmentId],
-    queryFn: () => apiClient.get('/users', { params: { departmentId: ownDepartmentId, isActive: true } }).then((r) => r.data),
+    queryKey: ['project-team-candidates', id, authUser?.id, isDepartmentHead ? ownDepartmentId : 'all'],
+    queryFn: () => apiClient.get('/users', {
+      params: { ...(isDepartmentHead ? { departmentId: ownDepartmentId } : {}), isActive: true },
+    }).then((r) => r.data),
     enabled: canManageTeam && (!isDepartmentHead || Boolean(ownDepartmentId)),
   });
 

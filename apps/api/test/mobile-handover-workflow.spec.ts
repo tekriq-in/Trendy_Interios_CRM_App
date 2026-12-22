@@ -211,6 +211,23 @@ describe('Mobile handover workflow', () => {
     expect(handovers.raiseFromMobile).not.toHaveBeenCalled();
   });
 
+  it('uses the department ID when checking completion with a populated department', async () => {
+    const departmentId = new Types.ObjectId();
+    const result = await service.getHandoverEligibility(projectId, {
+      _id: new Types.ObjectId().toHexString(),
+      roleName: 'Department Head',
+      department: { _id: departmentId } as unknown as Types.ObjectId,
+      rolePermissions: [],
+    });
+
+    expect(result).toEqual({ eligible: true });
+    expect(taskModel.findOne).toHaveBeenCalledWith({
+      project: new Types.ObjectId(projectId),
+      status: { $ne: 'done' },
+      department: departmentId,
+    });
+  });
+
   it('blocks a Department Head mobile handover while their department has incomplete project tasks', async () => {
     const departmentId = new Types.ObjectId();
     taskQuery.lean.mockResolvedValue({ _id: new Types.ObjectId() });

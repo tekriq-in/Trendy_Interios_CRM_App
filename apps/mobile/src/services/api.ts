@@ -1,9 +1,12 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { router } from 'expo-router';
+import { Platform } from 'react-native';
 import { store } from '../store';
 import { clearAuth, setAuth } from '../store/slices/auth.slice';
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
+const BASE_URL = Platform.OS === 'web'
+  ? process.env.EXPO_PUBLIC_API_URL_WEB ?? 'http://localhost:3001/api/v1'
+  : process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
 
 export const api = axios.create({
   baseURL: BASE_URL,

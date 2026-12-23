@@ -9,6 +9,7 @@ import { User } from '../src/modules/users/schemas/user.schema';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 import { ProjectAccessService } from '../src/common/access/project-access.service';
 import { PERMISSIONS } from '@ti/shared';
+import { ForbiddenException } from '@nestjs/common';
 
 describe('Task updates', () => {
   let service: TasksService;
@@ -79,6 +80,62 @@ describe('Task updates', () => {
     ).rejects.toThrow('task.title_required');
 
     expect(mockTaskModel.findByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('allows the current assignee to update task status', async () => {
+    mockTaskModel.findById.mockResolvedValue({ project: projectId, assignedTo: new Types.ObjectId(actorId) });
+    mockTaskModel.findByIdAndUpdate.mockResolvedValue({ status: 'in_progress' });
+
+    await expect(service.update(
+      taskId,
+      { status: 'in_progress' },
+      { _id: actorId, roleName: 'Employee', rolePermissions: [PERMISSIONS.TASKS_EDIT] },
+    )).resolves.toEqual({ status: 'in_progress' });
+  });
+
+  it('returns forbidden when another employee changes status or attaches a task photo', async () => {
+    const otherEmployeeId = new Types.ObjectId().toHexString();
+    mockTaskModel.findById.mockResolvedValue({ project: projectId, assignedTo: new Types.ObjectId(actorId) });
+
+    for (const action of [{ status: 'done' }, { photoId: new Types.ObjectId().toHexString() }]) {
+      await expect(service.update(
+        taskId,
+        action,
+        { _id: otherEmployeeId, roleName: 'Employee', rolePermissions: [PERMISSIONS.TASKS_EDIT] },
+      )).rejects.toBeInstanceOf(ForbiddenException);
+    }
+
+    expect(mockTaskModel.findByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('moves task actions to the newly assigned employee immediately after reassignment', async () => {
+    const newAssigneeId = new Types.ObjectId().toHexString();
+    let currentAssigneeId = actorId;
+    mockTaskModel.findById.mockImplementation(async () => ({
+      project: projectId,
+      assignedTo: new Types.ObjectId(currentAssigneeId),
+    }));
+    mockTaskModel.findByIdAndUpdate.mockImplementation(async (_id, update) => {
+      if (update.assignedTo) currentAssigneeId = String(update.assignedTo);
+      return { status: update.status ?? 'pending' };
+    });
+
+    await service.update(
+      taskId,
+      { assignedToId: newAssigneeId },
+      { _id: new Types.ObjectId().toHexString(), roleName: 'GM', rolePermissions: [PERMISSIONS.TASKS_EDIT] },
+    );
+
+    await expect(service.update(
+      taskId,
+      { status: 'in_progress' },
+      { _id: actorId, roleName: 'Employee', rolePermissions: [PERMISSIONS.TASKS_EDIT] },
+    )).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.update(
+      taskId,
+      { status: 'in_progress' },
+      { _id: newAssigneeId, roleName: 'Employee', rolePermissions: [PERMISSIONS.TASKS_EDIT] },
+    )).resolves.toEqual({ status: 'in_progress' });
   });
 
   it('returns only active employees in the selected department assigned to the project', async () => {

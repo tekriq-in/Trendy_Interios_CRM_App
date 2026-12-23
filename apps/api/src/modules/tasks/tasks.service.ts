@@ -85,6 +85,7 @@ export class TasksService {
       assignedToId: string;
       dueDate?: Date;
       offlineCreatedAt?: Date;
+      photoIds?: string[];
     },
     actor: TaskActor,
   ) {
@@ -100,6 +101,10 @@ export class TasksService {
     const project = await this.projectModel.findById(projectId).select('assignedTeam').lean();
     const assignedTeam = project?.assignedTeam ?? [];
     const assignedToObjectId = new Types.ObjectId(dto.assignedToId);
+    const photoIds = dto.photoIds ?? [];
+    if (!Array.isArray(photoIds) || !photoIds.every((photoId) => Types.ObjectId.isValid(photoId))) {
+      throw new BadRequestException('validation.invalid_id');
+    }
     const eligibleAssignee = assignedTeam.some((userId) => String(userId) === String(assignedToObjectId))
       ? await this.userModel.exists({
         _id: assignedToObjectId,
@@ -116,6 +121,7 @@ export class TasksService {
       description: dto.description,
       assignedTo: new Types.ObjectId(dto.assignedToId),
       dueDate: dto.dueDate,
+      photos: photoIds.map((photoId) => new Types.ObjectId(photoId)),
       offlineCreatedAt: dto.offlineCreatedAt,
       createdBy: new Types.ObjectId(actorId),
     });
@@ -153,9 +159,13 @@ export class TasksService {
     await this.access.assertAccess(String(task.project), { ...actor, department: this.getDepartmentId(actor.department) });
 
     const isAssigned = task.assignedTo.toString() === actor._id;
-    const canEdit =
-      actor.rolePermissions.includes(PERMISSIONS.TASKS_EDIT) ||
-      (isAssigned && actor.rolePermissions.includes(PERMISSIONS.TASKS_EDIT));
+    // Status changes and photos are work actions and belong to the current
+    // assignee. Initial photos are attached atomically through task creation.
+    if ((dto.status !== undefined || dto.photoId !== undefined) && !isAssigned) {
+      throw new ForbiddenException('auth.insufficient_permissions');
+    }
+
+    const canEdit = actor.rolePermissions.includes(PERMISSIONS.TASKS_EDIT);
 
     if (!canEdit) throw new ForbiddenException('auth.insufficient_permissions');
 

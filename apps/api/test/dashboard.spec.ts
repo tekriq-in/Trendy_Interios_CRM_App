@@ -3,6 +3,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { PERMISSIONS } from '@ti/shared';
 import { DashboardService } from '../src/modules/dashboard/dashboard.service';
+import { ProjectAccessService } from '../src/common/access/project-access.service';
 
 const mockProjectModel = { find: jest.fn() };
 const mockBlockerModel = { find: jest.fn() };
@@ -11,6 +12,7 @@ const mockTaskModel = { aggregate: jest.fn(), find: jest.fn() };
 const mockUserModel = { find: jest.fn() };
 const mockPurchaseItemModel = { find: jest.fn() };
 const mockHandoverModel = { find: jest.fn() };
+const mockProjectAccess = { visibleProjectIds: jest.fn() };
 
 describe('DashboardService', () => {
   let service: DashboardService;
@@ -26,11 +28,13 @@ describe('DashboardService', () => {
         { provide: getModelToken('User'), useValue: mockUserModel },
         { provide: getModelToken('PurchaseItem'), useValue: mockPurchaseItemModel },
         { provide: getModelToken('Handover'), useValue: mockHandoverModel },
+        { provide: ProjectAccessService, useValue: mockProjectAccess },
       ],
     }).compile();
 
     service = module.get<DashboardService>(DashboardService);
     jest.clearAllMocks();
+    mockProjectAccess.visibleProjectIds.mockResolvedValue(null);
   });
 
   it('includes all active employees, including employees with no open tasks', async () => {
@@ -59,13 +63,10 @@ describe('DashboardService', () => {
     expect(mockUserModel.find).toHaveBeenCalledWith({ isActive: true });
   });
 
-  it('limits the project board to projects assigned to the requesting employee', async () => {
+  it('limits the project board to projects visible to the requesting employee', async () => {
     const employeeId = new Types.ObjectId().toHexString();
     const projectId = new Types.ObjectId();
-    const assignedProjectsQuery = {
-      select: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue([{ _id: projectId }]),
-    };
+    mockProjectAccess.visibleProjectIds.mockResolvedValue([projectId]);
     const boardQuery = {
       populate: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
@@ -73,16 +74,15 @@ describe('DashboardService', () => {
         { _id: projectId, title: 'Assigned project', currentStage: { name: 'Design' } },
       ]),
     };
-    mockProjectModel.find
-      .mockReturnValueOnce(assignedProjectsQuery)
-      .mockReturnValueOnce(boardQuery);
+    mockProjectModel.find.mockReturnValueOnce(boardQuery);
 
     await service.getBoard({}, { _id: employeeId, rolePermissions: [] });
 
-    expect(mockProjectModel.find).toHaveBeenNthCalledWith(1, {
-      assignedTeam: new Types.ObjectId(employeeId),
+    expect(mockProjectAccess.visibleProjectIds).toHaveBeenCalledWith({
+      _id: employeeId,
+      rolePermissions: [],
     });
-    expect(mockProjectModel.find).toHaveBeenNthCalledWith(2, {
+    expect(mockProjectModel.find).toHaveBeenNthCalledWith(1, {
       status: 'active',
       _id: { $in: [String(projectId)] },
     });

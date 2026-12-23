@@ -9,7 +9,7 @@ export interface TaskRow {
   title: string;
   status: string;
   dueDate?: string;
-  assignedTo?: { name?: string } | string;
+  assignedTo?: { _id?: string; name?: string } | string;
   photos?: string[];
 }
 
@@ -18,6 +18,8 @@ interface TaskCardProps {
   busy?: boolean;
   /** Hide the action buttons for users without the tasks:edit permission. */
   canEdit?: boolean;
+  /** Task actions are available only to the current assignee. */
+  canAct?: boolean;
   /** Shown above the title when the card is listed outside its project (Tasks tab). */
   projectTitle?: string;
   onStart: () => void;
@@ -44,7 +46,7 @@ function formatDue(iso: string | undefined, locale: string): string | null {
  * Buttons are full 52dp and labelled, never icon-only, so they are readable
  * and tappable with a work-worn hand.
  */
-export function TaskCard({ task, busy = false, canEdit = true, projectTitle, onStart, onDone, onPhoto, onEdit }: TaskCardProps) {
+export function TaskCard({ task, busy = false, canEdit = true, canAct = false, projectTitle, onStart, onDone, onPhoto, onEdit }: TaskCardProps) {
   const { t, i18n } = useTranslation();
   const due = formatDue(task.dueDate, i18n.language);
   const assignee = typeof task.assignedTo === 'object' ? task.assignedTo?.name : undefined;
@@ -84,7 +86,7 @@ export function TaskCard({ task, busy = false, canEdit = true, projectTitle, onS
           .join('  ·  ')}
       </Text>
 
-      {!isDone && canEdit ? (
+      {!isDone && canEdit && canAct ? (
         <View style={styles.actions}>
           {task.status === 'pending' ? (
             <View style={styles.flex}>

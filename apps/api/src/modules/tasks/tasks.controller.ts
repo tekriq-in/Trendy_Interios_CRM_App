@@ -52,6 +52,7 @@ export class TasksController {
       assignedToId: string;
       dueDate?: Date;
       offlineCreatedAt?: Date;
+      photoIds?: string[];
     },
     @CurrentUser() actor: {
       _id: string;

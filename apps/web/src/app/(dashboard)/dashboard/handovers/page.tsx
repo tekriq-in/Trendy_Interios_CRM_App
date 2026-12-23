@@ -74,8 +74,7 @@ export default function HandoversPage() {
   const { hasPermission } = usePermissions();
   const authUser = useAuthStore((state) => state.user);
   const normalizedRole = authUser?.role.trim().toLowerCase();
-  const canRaiseHandover = hasPermission(PERMISSIONS.HANDOVERS_RAISE)
-    && !['hr', 'human resources', 'human resource'].includes(normalizedRole ?? '');
+  const canRaiseHandover = hasPermission(PERMISSIONS.HANDOVERS_RAISE);
   const qc = useQueryClient();
   const fileViewer = useFileViewer();
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -285,7 +284,7 @@ export default function HandoversPage() {
           <p className="text-sm text-slate-500 mt-0.5">Raise handovers from web or mobile — confirm and accept them here.</p>
         </div>
         {canRaiseHandover && <button
-          onClick={() => { setShowRaise(true); setRaiseForm(EMPTY_RAISE); setProofFiles([]); setRaiseErr(''); }}
+          onClick={() => { setShowRaise(true); setRaiseForm({ ...EMPTY_RAISE, fromDeptId: authUser?.department?.id ?? '' }); setProofFiles([]); setRaiseErr(''); }}
           className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition-colors"
         >
           <Plus className="w-4 h-4" /> Raise Handover
@@ -363,7 +362,7 @@ export default function HandoversPage() {
             icon={PackageCheck}
             title="No handovers yet"
             description="Raise a handover when a project is ready to move from one department to the next. A proof photo is required."
-            action={canRaiseHandover ? { label: 'Raise Handover', onClick: () => { setShowRaise(true); setRaiseForm(EMPTY_RAISE); setProofFiles([]); setRaiseErr(''); } } : undefined}
+            action={canRaiseHandover ? { label: 'Raise Handover', onClick: () => { setShowRaise(true); setRaiseForm({ ...EMPTY_RAISE, fromDeptId: authUser?.department?.id ?? '' }); setProofFiles([]); setRaiseErr(''); } } : undefined}
           />
         </div>
       ) : (

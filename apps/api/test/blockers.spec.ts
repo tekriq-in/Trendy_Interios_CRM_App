@@ -106,6 +106,27 @@ describe('BlockersService', () => {
     expect(mockBlockerModel.find).toHaveBeenCalledWith({});
   });
 
+  it('keeps blockers with a deleted reporter from failing the list response', async () => {
+    const blocker = {
+      _id: new Types.ObjectId(),
+      project: null,
+      raisedBy: null,
+      resolver: null,
+    };
+    mockBlockerModel.find.mockReturnValue({
+      populate: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue([blocker]),
+    });
+
+    const result = await service.findAll({
+      _id: new Types.ObjectId().toHexString(),
+      rolePermissions: [PERMISSIONS.PROJECTS_READ_ALL],
+    });
+
+    expect(result).toEqual([blocker]);
+  });
+
   it('shows a Department Head blockers raised by employees in their department', async () => {
     const departmentId = new Types.ObjectId();
     const employeeIds = [new Types.ObjectId(), new Types.ObjectId()];

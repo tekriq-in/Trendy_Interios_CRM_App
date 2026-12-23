@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { fetchGroups } from '../../../../src/services/chat.service';
 import { EmptyState, ErrorState, ScreenHeader } from '../../../../src/components/ui';
 import { colors } from '../../../../src/theme';
+import { ChatThreadScreen } from '../../chat/[groupId]';
 
 /**
- * Opens the chat that belongs to this project. It is a redirect, so it only
- * ever shows a spinner, or, when something is wrong, says what and offers a way out.
+ * Keep the chat inside the project stack so Back returns to the same project.
  */
 export default function ProjectChatRedirect() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
   const { t } = useTranslation();
   const [state, setState] = useState<'loading' | 'missing' | 'error'>('loading');
+  const [group, setGroup] = useState<Awaited<ReturnType<typeof fetchGroups>>[number] | null>(null);
 
   const open = useCallback(async () => {
     setState('loading');
@@ -25,18 +25,19 @@ export default function ProjectChatRedirect() {
         setState('missing');
         return;
       }
-      router.replace({
-        pathname: '/(app)/chat/[groupId]',
-        params: { groupId: group._id, channel: group.channel, name: group.name, type: group.type },
-      });
+      setGroup(group);
     } catch {
       setState('error');
     }
-  }, [id, router]);
+  }, [id]);
 
   useEffect(() => {
     void open();
   }, [open]);
+
+  if (group) {
+    return <ChatThreadScreen groupId={group._id} channel={group.channel} name={group.name} type={group.type} returnToProject />;
+  }
 
   return (
     <View style={styles.root}>

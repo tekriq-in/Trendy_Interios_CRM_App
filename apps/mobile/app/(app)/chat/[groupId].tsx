@@ -69,8 +69,19 @@ function mergeLatest(prev: LocalMessage[], latest: LocalMessage[]): LocalMessage
   return [...prev.filter((m) => !known.has(m._id)), ...latest].sort(byTime);
 }
 
-export default function ChatThreadScreen() {
-  const { groupId, channel, name, type } = useLocalSearchParams<{ groupId: string; channel: string; name: string; type: string }>();
+type ChatThreadParams = {
+  groupId: string;
+  channel: string;
+  name: string;
+  type: string;
+};
+
+export default function ChatThreadRoute() {
+  const params = useLocalSearchParams<ChatThreadParams>();
+  return <ChatThreadScreen {...params} />;
+}
+
+export function ChatThreadScreen({ groupId, channel, name, type, returnToProject = false }: ChatThreadParams & { returnToProject?: boolean }) {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const userId = useSelector((s: RootState) => s.auth.userId) ?? '';
@@ -380,7 +391,7 @@ export default function ChatThreadScreen() {
         members={members}
         currentUserId={userId}
         onChanged={loadMembers}
-        onLeft={() => router.replace('/(app)/chat')}
+        onLeft={() => returnToProject ? router.back() : router.replace('/(app)/chat')}
       />
     </KeyboardAvoidingView>
   );

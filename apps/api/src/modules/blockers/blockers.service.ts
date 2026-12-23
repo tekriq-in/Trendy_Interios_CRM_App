@@ -65,11 +65,14 @@ export class BlockersService {
       .sort({ createdAt: -1 })
       .lean() as Array<Record<string, unknown> & {
         _id: Types.ObjectId;
-        raisedBy: Types.ObjectId | { _id: Types.ObjectId };
+        raisedBy: Types.ObjectId | { _id: Types.ObjectId } | null;
         resolver?: Types.ObjectId | { _id: Types.ObjectId };
       }>;
     return Promise.all(blockers.map(async (blocker) => {
       if (blocker.resolver) return blocker;
+      // A populated reference is null when its user record has been removed.
+      // Keep the blocker visible instead of failing the entire list response.
+      if (!blocker.raisedBy) return blocker;
       const raisedById = typeof blocker.raisedBy === 'object' && '_id' in blocker.raisedBy
         ? String(blocker.raisedBy._id)
         : String(blocker.raisedBy);

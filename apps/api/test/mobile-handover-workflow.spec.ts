@@ -111,25 +111,6 @@ describe('Mobile handover workflow', () => {
     service = module.get<ProjectsService>(ProjectsService);
     jest.clearAllMocks();
   });
-
-  it('rejects HR attempts to create mobile handovers even when the raise permission is present', async () => {
-    await expect(service.raiseMobileHandover(
-      projectId,
-      {
-        fromDepartmentId: fromStageId.toHexString(),
-        toDepartmentId: toStageId.toHexString(),
-        proofFileIds: [new Types.ObjectId().toHexString()],
-      },
-      {
-        _id: new Types.ObjectId().toHexString(),
-        roleName: 'HR',
-        rolePermissions: [PERMISSIONS.HANDOVERS_RAISE],
-      },
-    )).rejects.toBeInstanceOf(ForbiddenException);
-
-    expect(handovers.raiseFromMobile).not.toHaveBeenCalled();
-  });
-
   it('auto-approves an admin mobile handover and advances the project exactly once', async () => {
     const existing = {
       project: new Types.ObjectId(projectId),

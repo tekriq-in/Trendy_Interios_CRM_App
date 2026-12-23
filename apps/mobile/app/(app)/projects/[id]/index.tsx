@@ -260,8 +260,6 @@ export default function ProjectDetailScreen() {
 
   const taskCompletionRequired = currentUser?.role === 'Employee' || currentUser?.role === 'Department Head';
   const canRaiseHandover =
-    !['hr', 'human resources', 'human resource'].includes(currentUser?.role.trim().toLowerCase() ?? '') &&
-    can(PERMISSIONS.HANDOVERS_RAISE) &&
     !!currentStage &&
     !!nextStage &&
     (!taskCompletionRequired || handoverTasksEligible);
@@ -509,6 +507,7 @@ export default function ProjectDetailScreen() {
         onClose={() => setShowCreateTask(false)}
         projects={project ? [project] : []}
         userId={currentUserId}
+        canAssignToOthers={can(PERMISSIONS.PROJECTS_READ_ALL)}
         departmentHeadDepartmentId={currentUser?.role === 'Department Head' ? currentUser.departmentId : null}
         onCreated={() => {
           showToast(t('tasks.created'), 'success');

@@ -12,9 +12,10 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { SkeletonRow } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useAuthStore } from '@/store/auth.store';
+import { usePermissions } from '@/lib/usePermissions';
 
 type BlockerPopulated = Blocker & {
-  project?: { _id: string; title: string };
+  project?: { _id: string; title: string; currentStage?: { _id: string } | string };
   raisedBy?: { name: string };
   resolver?: { _id: string; name: string } | string;
 };
@@ -43,6 +44,8 @@ const inputCls = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm te
 
 export default function BlockersPage() {
   const currentUserId = useAuthStore((state) => state.user?.id);
+  const authUser = useAuthStore((state) => state.user);
+  const { hasPermission } = usePermissions();
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<RaiseForm>(EMPTY_FORM);
@@ -229,7 +232,15 @@ export default function BlockersPage() {
                         Trigger SLA
                       </button>
                     )}
-                    {(b.status === 'open' || b.status === 'sla_triggered') && currentUserId && String(typeof b.resolver === 'object' ? b.resolver?._id : b.resolver ?? '') === currentUserId && (
+                    {(b.status === 'open' || b.status === 'sla_triggered') && (() => {
+                      const resolverId = String(typeof b.resolver === 'object' ? b.resolver?._id : b.resolver ?? '');
+                      const isDesignated = !!resolverId && resolverId === String(currentUserId ?? '');
+                      const blockerDept = typeof b.project?.currentStage === 'object' ? b.project.currentStage?._id : b.project?.currentStage;
+                      const isGlobal = hasPermission('projects:read_all');
+                      const isDeptHead = authUser?.role === 'Department Head' && !!blockerDept && String(blockerDept) === String(authUser?.department?.id ?? '');
+                      const authorized = hasPermission('blockers:resolve') && (isGlobal || isDeptHead || isDesignated);
+                      return authorized;
+                    })() && (
                       <button
                         onClick={() => resolve.mutate(b._id)}
                         disabled={resolve.isPending}

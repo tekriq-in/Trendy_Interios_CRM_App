@@ -59,7 +59,7 @@ export class BlockersService {
 
     const blockers = await this.blockerModel
       .find(filter)
-      .populate('project', 'title')
+      .populate('project', 'title currentStage')
       .populate('raisedBy', 'name')
       .populate('resolver', 'name')
       .sort({ createdAt: -1 })
@@ -170,7 +170,7 @@ export class BlockersService {
     return blocker;
   }
 
-  async resolve(id: string, actor: { _id: string; rolePermissions: string[] }) {
+  async resolve(id: string, actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: Types.ObjectId | string | { _id?: string; id?: string } | null }) {
     if (!Types.ObjectId.isValid(id)) throw new NotFoundException('blocker.not_found');
     const existing = await this.blockerModel.findById(id).select('project raisedBy resolver status').lean() as {
       project: Types.ObjectId;
@@ -179,15 +179,29 @@ export class BlockersService {
       status: string;
     } | null;
     if (!existing) throw new NotFoundException('blocker.not_found');
-    const resolverId = existing.resolver ?? await this.findNextAuthority(String(existing.raisedBy));
-    if (!resolverId || !new Types.ObjectId(String(resolverId)).equals(new Types.ObjectId(actor._id))) {
+    const project = typeof this.projectModel.findById === 'function'
+      ? await this.projectModel.findById(existing.project).select('currentStage').lean() as { currentStage?: Types.ObjectId } | null
+      : null;
+    const blockerDepartmentId = project?.currentStage ? String(project.currentStage) : undefined;
+    const actorDepartmentId = actor.department ? String(actor.department) : undefined;
+
+    const isDesignatedResolver = !!existing.resolver
+      && new Types.ObjectId(String(existing.resolver)).equals(new Types.ObjectId(actor._id));
+    const isGlobalAuthority = actor.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL);
+    const isDepartmentHead = actor.roleName === 'Department Head'
+      && !!blockerDepartmentId && !!actorDepartmentId && blockerDepartmentId === actorDepartmentId;
+
+    if (!isDesignatedResolver && !actor.rolePermissions.includes(PERMISSIONS.BLOCKERS_RESOLVE)) {
+      throw new ForbiddenException('auth.insufficient_permissions');
+    }
+    if (!isDesignatedResolver && !isGlobalAuthority && !isDepartmentHead) {
       throw new ForbiddenException('blocker.not_assigned_to_resolver');
     }
     if (existing.status === 'resolved') throw new ForbiddenException('blocker.already_resolved');
 
     const blocker = await this.blockerModel.findByIdAndUpdate(
       id,
-      { status: 'resolved', resolver: resolverId, resolvedAt: new Date(), resolvedBy: new Types.ObjectId(actor._id) },
+      { status: 'resolved', resolvedAt: new Date(), resolvedBy: new Types.ObjectId(actor._id) },
       { new: true },
     );
     if (!blocker) throw new NotFoundException('blocker.not_found');

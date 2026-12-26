@@ -64,13 +64,8 @@ export class TasksService {
   async findByProject(projectId: string, user: TaskActor) {
     // Employees may only open projects they are assigned to (answers 404 otherwise).
     await this.access.assertAccess(projectId, { ...user, department: this.getDepartmentId(user.department) });
-    const hasReadAll = user.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL);
-    const filter: Record<string, unknown> = { project: new Types.ObjectId(projectId) };
-    if (!hasReadAll) {
-      filter.assignedTo = new Types.ObjectId(user._id);
-    }
     return this.taskModel
-      .find(filter)
+      .find({ project: new Types.ObjectId(projectId) })
       .populate('assignedTo', 'name email')
       .populate('department', 'name')
       .lean();
@@ -94,6 +89,12 @@ export class TasksService {
     await this.access.assertAccess(projectId, { ...actor, department: actorDepartmentId });
     if (actor.roleName === 'Department Head' && actorDepartmentId !== dto.departmentId) {
       throw new ForbiddenException('task.department_not_allowed');
+    }
+    if (actor.roleName === 'Department Head' && dto.assignedToId === actorId) {
+      const project = await this.projectModel.findById(projectId).select('currentStage').lean() as { currentStage?: Types.ObjectId } | null;
+      if (!project || !project.currentStage || String(project.currentStage) !== actorDepartmentId) {
+        throw new ForbiddenException('task.department_not_allowed');
+      }
     }
     if (!Types.ObjectId.isValid(dto.departmentId) || !Types.ObjectId.isValid(dto.assignedToId)) {
       throw new BadRequestException('task.assignee_not_in_project_department');
@@ -159,15 +160,17 @@ export class TasksService {
     await this.access.assertAccess(String(task.project), { ...actor, department: this.getDepartmentId(actor.department) });
 
     const isAssigned = task.assignedTo.toString() === actor._id;
+    const hasReadAll = actor.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL)
+      || actor.roleName === 'MD' || actor.roleName === 'GM';
     // Status changes and photos are work actions and belong to the current
     // assignee. Initial photos are attached atomically through task creation.
-    if ((dto.status !== undefined || dto.photoId !== undefined) && !isAssigned) {
+    if ((dto.status !== undefined || dto.photoId !== undefined) && !isAssigned && !hasReadAll) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
 
     const canEdit = actor.rolePermissions.includes(PERMISSIONS.TASKS_EDIT);
 
-    if (!canEdit) throw new ForbiddenException('auth.insufficient_permissions');
+    if (!canEdit || (!isAssigned && !hasReadAll)) throw new ForbiddenException('auth.insufficient_permissions');
 
     const update: Record<string, unknown> = {};
     if (dto.title !== undefined) {

@@ -36,7 +36,7 @@ export class BlockersController {
   @Patch(':id/resolve')
   resolve(
     @Param('id') id: string,
-    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+    @CurrentUser() actor: { _id: string; rolePermissions: string[]; roleName?: string; department?: string | { _id?: string; id?: string } | null },
   ) {
     return this.service.resolve(id, actor);
   }

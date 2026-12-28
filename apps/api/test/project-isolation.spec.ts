@@ -442,6 +442,7 @@ describe('MessagesGateway channel access', () => {
       {} as never,
       chatGroups as never,
       { sendToMany: jest.fn() } as never,
+      {} as never,
     );
     gateway.server = { to: () => ({ emit }) } as never;
     userModel.findById.mockReturnValue(activeUser());

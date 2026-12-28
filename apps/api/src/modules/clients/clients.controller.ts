@@ -5,6 +5,7 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PERMISSIONS } from '@ti/shared';
+import { Actor } from '../../common/access/project-access.service';
 
 @Controller('clients')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -14,28 +15,29 @@ export class ClientsController {
   @Get()
   @RequirePermissions(PERMISSIONS.CLIENTS_READ)
   findAll(
+    @CurrentUser() actor: Actor,
     @Query('search') search?: string,
     @Query('includeInactive', new DefaultValuePipe(false), ParseBoolPipe) includeInactive?: boolean,
   ) {
-    return this.service.findAll({ search, includeInactive });
+    return this.service.findAll(actor, { search, includeInactive });
   }
 
   @Patch(':id/deactivate')
   @RequirePermissions(PERMISSIONS.CLIENTS_EDIT)
-  deactivate(@Param('id') id: string, @CurrentUser() actor: { _id: string }) {
-    return this.service.deactivate(id, actor._id);
+  deactivate(@Param('id') id: string, @CurrentUser() actor: Actor) {
+    return this.service.deactivate(id, actor);
   }
 
   @Patch(':id/reactivate')
   @RequirePermissions(PERMISSIONS.CLIENTS_EDIT)
-  reactivate(@Param('id') id: string, @CurrentUser() actor: { _id: string }) {
-    return this.service.reactivate(id, actor._id);
+  reactivate(@Param('id') id: string, @CurrentUser() actor: Actor) {
+    return this.service.reactivate(id, actor);
   }
 
   @Get(':id')
   @RequirePermissions(PERMISSIONS.CLIENTS_READ)
-  findOne(@Param('id') id: string) {
-    return this.service.findById(id);
+  findOne(@Param('id') id: string, @CurrentUser() actor: Actor) {
+    return this.service.findById(id, actor);
   }
 
   @Post()
@@ -49,9 +51,9 @@ export class ClientsController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateClientDto,
-    @CurrentUser() actor: { _id: string },
+    @CurrentUser() actor: Actor,
   ) {
-    return this.service.update(id, dto, actor._id);
+    return this.service.update(id, dto, actor);
   }
 
   @Delete()

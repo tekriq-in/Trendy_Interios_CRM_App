@@ -21,6 +21,8 @@ import { ChatGroup, ChatGroupDocument } from '../chat-groups/chat-group.schema';
 import { Message, MessageDocument } from '../messages/messages.schema';
 import { ClientMessage, ClientMessageDocument } from '../webhooks/client-message.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
+import { ProjectAccessService, Actor } from '../../common/access/project-access.service';
+import { PERMISSIONS } from '@ti/shared';
 export { CreateClientDto, UpdateClientDto };
 
 @Injectable()
@@ -40,10 +42,35 @@ export class ClientsService {
     @InjectModel(ClientMessage.name) private clientMessageModel: Model<ClientMessageDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     private activityLog: ActivityLogService,
+    private projectAccess: ProjectAccessService,
   ) {}
 
-  findAll(query: { search?: string; includeInactive?: boolean } = {}) {
-    const filter: Record<string, unknown> = {};
+  /**
+   * Which clients the actor may see (they carry phone numbers): those of projects the actor
+   * can see, plus, for roles that create clients, the ones they created before any project
+   * exists. Read-all roles (MD, GM) are unrestricted.
+   */
+  private async visibilityFilter(actor: Actor): Promise<Record<string, unknown>> {
+    const projectIds = await this.projectAccess.visibleProjectIds(actor);
+    if (projectIds === null) return {};
+    const clientIds = await this.projectModel.distinct('client', { _id: { $in: projectIds } });
+    const visible: Record<string, unknown>[] = [{ _id: { $in: clientIds } }];
+    if (actor.rolePermissions.includes(PERMISSIONS.CLIENTS_CREATE)) {
+      visible.push({ createdBy: new Types.ObjectId(actor._id) });
+    }
+    return { $or: visible };
+  }
+
+  /** 404 rather than 403, matching ProjectAccessService. */
+  private async assertVisible(id: string, actor: Actor): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundException('client.not_found');
+    const exists = await this.clientModel.exists({ _id: id, ...(await this.visibilityFilter(actor)) });
+    if (!exists) throw new NotFoundException('client.not_found');
+  }
+
+  async findAll(actor: Actor, query: { search?: string; includeInactive?: boolean } = {}) {
+    // Kept under $and so the search $or below cannot replace the visibility $or.
+    const filter: Record<string, unknown> = { $and: [await this.visibilityFilter(actor)] };
     if (!query.includeInactive) filter.isActive = { $ne: false };
     if (query.search) {
       // Escape regex special chars to prevent ReDoS
@@ -56,7 +83,9 @@ export class ClientsService {
     return this.clientModel.find(filter).sort({ createdAt: -1 }).lean();
   }
 
-  async deactivate(id: string, actorId: string) {
+  async deactivate(id: string, actor: Actor) {
+    await this.assertVisible(id, actor);
+    const actorId = actor._id;
     const client = await this.clientModel.findByIdAndUpdate(id, { isActive: false }, { new: true });
     if (!client) throw new NotFoundException('client.not_found');
 
@@ -70,7 +99,9 @@ export class ClientsService {
     return client;
   }
 
-  async reactivate(id: string, actorId: string) {
+  async reactivate(id: string, actor: Actor) {
+    await this.assertVisible(id, actor);
+    const actorId = actor._id;
     const client = await this.clientModel.findByIdAndUpdate(id, { isActive: true }, { new: true });
     if (!client) throw new NotFoundException('client.not_found');
 
@@ -84,7 +115,8 @@ export class ClientsService {
     return client;
   }
 
-  async findById(id: string) {
+  async findById(id: string, actor: Actor) {
+    await this.assertVisible(id, actor);
     const client = await this.clientModel.findById(id).lean();
     if (!client) throw new NotFoundException('client.not_found');
     return client;
@@ -110,7 +142,9 @@ export class ClientsService {
     return client;
   }
 
-  async update(id: string, dto: Partial<CreateClientDto>, actorId: string) {
+  async update(id: string, dto: Partial<CreateClientDto>, actor: Actor) {
+    await this.assertVisible(id, actor);
+    const actorId = actor._id;
     const client = await this.clientModel.findByIdAndUpdate(id, dto, { new: true });
     if (!client) throw new NotFoundException('client.not_found');
 

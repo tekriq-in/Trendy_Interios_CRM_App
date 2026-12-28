@@ -8,6 +8,7 @@ import {
   MessageBody,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -19,6 +20,7 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 import { Role, RoleDocument } from '../roles/schemas/role.schema';
 import { PERMISSIONS } from '@ti/shared';
 import { escapeRegExp } from '../../common/utils/escape-regex';
+import { ProjectAccessService, Actor } from '../../common/access/project-access.service';
 
 @WebSocketGateway({ cors: { origin: '*' }, namespace: '/' })
 export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -31,6 +33,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     @InjectModel(Role.name) private roleModel: Model<RoleDocument>,
     private readonly chatGroupsService: ChatGroupsService,
     private readonly notificationsService: NotificationsService,
+    private readonly projectAccess: ProjectAccessService,
   ) {}
 
   async handleConnection(client: Socket) {
@@ -124,8 +127,33 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     client.leave(channel);
   }
 
+  /**
+   * Loaded per request rather than cached at connect: an event can arrive before
+   * handleConnection has finished, and project scope depends on role and department.
+   */
+  private async loadActor(userId: string): Promise<Actor> {
+    const user = await this.userModel.findById(userId).select('role department').lean();
+    const role = user?.role
+      ? await this.roleModel.findById(user.role).select('permissions name').lean()
+      : null;
+    return {
+      _id: userId,
+      rolePermissions: role?.permissions ?? [],
+      roleName: role?.name,
+      department: user?.department,
+    };
+  }
+
   @SubscribeMessage('join_project')
-  handleJoinProject(@ConnectedSocket() client: Socket, @MessageBody() projectId: string) {
+  async handleJoinProject(@ConnectedSocket() client: Socket, @MessageBody() projectId: string) {
+    const denied = { event: 'error', data: 'project.not_found' };
+    if (typeof projectId !== 'string' || !(await this.canUseChat(client))) return denied;
+    try {
+      await this.projectAccess.assertAccess(projectId, await this.loadActor(client.data.userId));
+    } catch (error) {
+      if (error instanceof NotFoundException) return denied;
+      throw error;
+    }
     client.join(`project:${projectId}`);
     return { event: 'joined_project', data: projectId };
   }

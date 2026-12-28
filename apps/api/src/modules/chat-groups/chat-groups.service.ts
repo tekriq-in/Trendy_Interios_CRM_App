@@ -284,13 +284,23 @@ export class ChatGroupsService {
     );
   }
 
-  async addMember(groupId: string, userId: string, actorId: string): Promise<ChatGroupDocument> {
+  async addMember(
+    groupId: string,
+    userId: string,
+    actorId: string,
+    actorPermissions: string[] = [],
+  ): Promise<ChatGroupDocument> {
     const group = await this.groupModel.findById(groupId);
     if (!group) throw new NotFoundException('chat_group.not_found');
-    // Department groups: anyone can add themselves (self-join). Others: must already be a member.
-    const isSelfJoin = userId === actorId;
-    if (!isSelfJoin && group.type !== 'custom' && !group.members.some((m) => String(m) === actorId)) {
-      throw new ForbiddenException('chat_group.not_member');
+    // Only department chats are open to self-join. Every other group can be changed only by
+    // a member or a read-all role (MD, GM); direct messages stay between their two people.
+    const isDepartmentSelfJoin = group.type === 'department' && userId === actorId;
+    if (!isDepartmentSelfJoin) {
+      if (group.type === 'individual') throw new ForbiddenException('chat_group.not_member');
+      const mayManage =
+        actorPermissions.includes(PERMISSIONS.PROJECTS_READ_ALL) ||
+        group.members.some((m) => String(m) === actorId);
+      if (!mayManage) throw new ForbiddenException('chat_group.not_member');
     }
     await this.groupModel.findByIdAndUpdate(groupId, {
       $addToSet: { members: new Types.ObjectId(userId) },
@@ -328,8 +338,12 @@ export class ChatGroupsService {
     });
   }
 
-  async joinGroup(groupId: string, userId: string): Promise<ChatGroupDocument> {
-    return this.addMember(groupId, userId, userId);
+  async joinGroup(
+    groupId: string,
+    userId: string,
+    actorPermissions: string[] = [],
+  ): Promise<ChatGroupDocument> {
+    return this.addMember(groupId, userId, userId, actorPermissions);
   }
 
   async leaveGroup(groupId: string, userId: string): Promise<void> {

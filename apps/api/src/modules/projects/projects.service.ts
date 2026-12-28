@@ -783,12 +783,26 @@ export class ProjectsService {
     });
   }
 
-  @OnEvent('stage_advance.approved')
-  async onStageAdvanceApproved(payload: { projectId: string; nextStageId: string; approvedBy: string }) {
+  // Errors reach ApprovalsService, which records them and allows a retry
+  @OnEvent('stage_advance.approved', { suppressErrors: false })
+  async onStageAdvanceApproved(payload: {
+    projectId: string;
+    nextStageId: string;
+    approvedBy: string;
+    approvedAt?: Date;
+  }) {
     const project = await this.projectModel.findById(payload.projectId);
-    if (!project || project.status !== 'active') return;
+    if (!project) return;
+    const alreadyAdvanced =
+      String(project.currentStage) === payload.nextStageId ||
+      (!!payload.approvedAt &&
+        project.stageHistory.some(
+          (e) => String(e.stage) === payload.nextStageId && e.enteredAt >= payload.approvedAt!,
+        ));
+    if (alreadyAdvanced) return;
+    if (project.status !== 'active') throw new Error('project is not active');
     await this.assertNextDepartment(project, payload.nextStageId).catch(() => null);
-    await this.persistStageTransition(project, payload.nextStageId, payload.approvedBy).catch(() => {});
+    await this.persistStageTransition(project, payload.nextStageId, payload.approvedBy);
   }
 
   /** Find user IDs of all Department Heads assigned to the given department. */

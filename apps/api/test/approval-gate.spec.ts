@@ -9,7 +9,7 @@ import { WHATSAPP_SERVICE } from '../src/modules/whatsapp/whatsapp.interface';
 import { ProjectAccessService } from '../src/common/access/project-access.service';
 import { PERMISSIONS } from '@ti/shared';
 
-const mockEventEmitter = { emit: jest.fn() };
+const mockEventEmitter = { emit: jest.fn(), emitAsync: jest.fn() };
 
 const mockApprovalModel = {
   find: jest.fn(),
@@ -18,6 +18,7 @@ const mockApprovalModel = {
   create: jest.fn(),
   findOneAndUpdate: jest.fn(),
   exists: jest.fn(),
+  updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
   countDocuments: jest.fn(),
 };
 
@@ -28,7 +29,7 @@ const mockProjectModel = {
 };
 
 const mockActivityLog = { record: jest.fn() };
-const mockWhatsApp = { sendTemplate: jest.fn(), sendMessage: jest.fn() };
+const mockWhatsApp = { sendTemplate: jest.fn().mockResolvedValue('wamid-1'), sendMessage: jest.fn() };
 const mockMessageGenerator = { generate: jest.fn().mockResolvedValue('Mock generated message') };
 
 describe('Approval Gate — no client message without approved approval', () => {

@@ -22,6 +22,12 @@ import { PERMISSIONS } from '@ti/shared';
 import { escapeRegExp } from '../../common/utils/escape-regex';
 import { ProjectAccessService, Actor } from '../../common/access/project-access.service';
 
+/**
+ * Room for project status events. Deliberately not the chat channel `project:<id>`: project
+ * access does not imply chat membership, so join_project must not deliver chat messages.
+ */
+const projectEventsRoom = (projectId: string) => `project-events:${projectId}`;
+
 @WebSocketGateway({ cors: { origin: '*' }, namespace: '/' })
 export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server: Server;
@@ -154,13 +160,13 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
       if (error instanceof NotFoundException) return denied;
       throw error;
     }
-    client.join(`project:${projectId}`);
+    client.join(projectEventsRoom(projectId));
     return { event: 'joined_project', data: projectId };
   }
 
   @SubscribeMessage('leave_project')
   handleLeaveProject(@ConnectedSocket() client: Socket, @MessageBody() projectId: string) {
-    client.leave(`project:${projectId}`);
+    client.leave(projectEventsRoom(projectId));
   }
 
   @SubscribeMessage('message')
@@ -247,17 +253,17 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   @OnEvent('handover.status_changed')
   handleHandoverUpdate(payload: { projectId: string; handoverId: string; status: string }) {
-    this.server.to(`project:${payload.projectId}`).emit('handover_update', payload);
+    this.server.to(projectEventsRoom(payload.projectId)).emit('handover_update', payload);
   }
 
   @OnEvent('project.progress_updated')
   handleProgressUpdate(payload: { projectId: string; progressPct: number }) {
-    this.server.to(`project:${payload.projectId}`).emit('project_progress', payload);
+    this.server.to(projectEventsRoom(payload.projectId)).emit('project_progress', payload);
   }
 
   @OnEvent('project.stage_changed')
   handleStageChanged(payload: { projectId: string; nextStageId: string; progressPct: number }) {
-    this.server.to(`project:${payload.projectId}`).emit('project_stage_changed', payload);
+    this.server.to(projectEventsRoom(payload.projectId)).emit('project_stage_changed', payload);
   }
 
   @OnEvent('chat_group.member_added')

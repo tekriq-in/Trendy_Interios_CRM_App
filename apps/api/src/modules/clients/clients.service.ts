@@ -47,8 +47,8 @@ export class ClientsService {
 
   /**
    * Which clients the actor may see (they carry phone numbers): those of projects the actor
-   * can see, plus, for roles that create clients, the ones they created before any project
-   * exists. Read-all roles (MD, GM) are unrestricted.
+   * can see, plus, for roles that create clients, the ones they created that have no project
+   * yet. Read-all roles (MD, GM) are unrestricted.
    */
   private async visibilityFilter(actor: Actor): Promise<Record<string, unknown>> {
     const projectIds = await this.projectAccess.visibleProjectIds(actor);
@@ -56,7 +56,9 @@ export class ClientsService {
     const clientIds = await this.projectModel.distinct('client', { _id: { $in: projectIds } });
     const visible: Record<string, unknown>[] = [{ _id: { $in: clientIds } }];
     if (actor.rolePermissions.includes(PERMISSIONS.CLIENTS_CREATE)) {
-      visible.push({ createdBy: new Types.ObjectId(actor._id) });
+      // Once a client has any project, project visibility alone decides.
+      const withProjects = await this.projectModel.distinct('client');
+      visible.push({ createdBy: new Types.ObjectId(actor._id), _id: { $nin: withProjects } });
     }
     return { $or: visible };
   }

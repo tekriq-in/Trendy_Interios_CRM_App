@@ -57,7 +57,18 @@ describe('socket join_project', () => {
   it('joins an assigned project', async () => {
     const { gateway, socket } = setup(true);
     await gateway.handleJoinProject(socket as never, projectId);
-    expect(socket.join).toHaveBeenCalledWith(`project:${projectId}`);
+    expect(socket.join).toHaveBeenCalledWith(`project-events:${projectId}`);
+    expect(socket.join).not.toHaveBeenCalledWith(`project:${projectId}`);
+  });
+
+  it('sends project events to the events room, not the chat channel', () => {
+    const { gateway } = setup(true);
+    const to = jest.fn().mockReturnValue({ emit: jest.fn() });
+    gateway.server = { to } as never;
+    gateway.handleHandoverUpdate({ projectId, handoverId: 'h', status: 's' });
+    gateway.handleProgressUpdate({ projectId, progressPct: 1 });
+    gateway.handleStageChanged({ projectId, nextStageId: 'n', progressPct: 1 });
+    expect(to.mock.calls).toEqual(Array(3).fill([`project-events:${projectId}`]));
   });
 });
 
@@ -154,6 +165,26 @@ describe('ClientsService visibility', () => {
     const filter = clientModel.find.mock.calls[0][0];
     expect(filter.$and).toEqual([{ $or: [{ _id: { $in: [ownClient] } }] }]);
     expect(filter.$or).toHaveLength(2);
+  });
+
+  it('limits the creator exception to clients without any project', async () => {
+    const { service, clientModel, projectModel } = setup();
+    const taken = new Types.ObjectId();
+    projectModel.distinct.mockImplementation((_field: string, filter?: object) =>
+      Promise.resolve(filter ? [ownClient] : [ownClient, taken]),
+    );
+    await service.findAll({
+      ...employee,
+      rolePermissions: [...employee.rolePermissions, PERMISSIONS.CLIENTS_CREATE],
+    });
+    expect(clientModel.find.mock.calls[0][0].$and).toEqual([
+      {
+        $or: [
+          { _id: { $in: [ownClient] } },
+          { createdBy: new Types.ObjectId(me), _id: { $nin: [ownClient, taken] } },
+        ],
+      },
+    ]);
   });
 
   it('does not restrict read-all roles', async () => {

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Inject } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException, ConflictException, Inject } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
@@ -155,22 +155,34 @@ export class ApprovalsService {
     return approval;
   }
 
+  /**
+   * Applies a decision only while the approval is still pending. The status is part
+   * of the update filter so two concurrent decisions cannot both win (and send twice).
+   */
+  private async decide(id: string, update: Record<string, unknown>) {
+    const approval = await this.approvalModel.findOneAndUpdate(
+      { _id: id, status: 'pending' },
+      update,
+      { new: true },
+    );
+    if (approval) return approval;
+    if (await this.approvalModel.exists({ _id: id })) {
+      throw new ConflictException('approval.already_decided');
+    }
+    throw new NotFoundException('approval.not_found');
+  }
+
   async approve(id: string, dto: { finalMessage?: string }, actor: { _id: string; rolePermissions: string[] }) {
     if (!actor.rolePermissions.includes(PERMISSIONS.APPROVALS_DECIDE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
 
-    const approval = await this.approvalModel.findByIdAndUpdate(
-      id,
-      {
-        status: 'approved',
-        approver: new Types.ObjectId(actor._id),
-        approvedAt: new Date(),
-        ...(dto.finalMessage ? { generatedMessage: dto.finalMessage.trim() } : {}),
-      },
-      { new: true },
-    );
-    if (!approval) throw new NotFoundException('approval.not_found');
+    const approval = await this.decide(id, {
+      status: 'approved',
+      approver: new Types.ObjectId(actor._id),
+      approvedAt: new Date(),
+      ...(dto.finalMessage ? { generatedMessage: dto.finalMessage.trim() } : {}),
+    });
 
     await this.activityLog.record({
       actor: actor._id,
@@ -286,16 +298,11 @@ export class ApprovalsService {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
 
-    const approval = await this.approvalModel.findByIdAndUpdate(
-      id,
-      {
-        status: 'rejected',
-        approver: new Types.ObjectId(actor._id),
-        rejectionReason: reason,
-      },
-      { new: true },
-    );
-    if (!approval) throw new NotFoundException('approval.not_found');
+    const approval = await this.decide(id, {
+      status: 'rejected',
+      approver: new Types.ObjectId(actor._id),
+      rejectionReason: reason,
+    });
 
     await this.activityLog.record({
       actor: actor._id,

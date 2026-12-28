@@ -16,7 +16,8 @@ const mockApprovalModel = {
   findOne: jest.fn(),
   findById: jest.fn(),
   create: jest.fn(),
-  findByIdAndUpdate: jest.fn(),
+  findOneAndUpdate: jest.fn(),
+  exists: jest.fn(),
   countDocuments: jest.fn(),
 };
 
@@ -77,13 +78,13 @@ describe('Approval Gate — no client message without approved approval', () => 
       save: jest.fn(),
     };
 
-    mockApprovalModel.findByIdAndUpdate.mockResolvedValue(updatedApproval);
+    mockApprovalModel.findOneAndUpdate.mockResolvedValue(updatedApproval);
 
     const actor = { _id: actorId, rolePermissions: [PERMISSIONS.APPROVALS_DECIDE] };
     const result = await service.approve(approvalId, {}, actor);
 
-    expect(mockApprovalModel.findByIdAndUpdate).toHaveBeenCalledWith(
-      approvalId,
+    expect(mockApprovalModel.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: approvalId, status: 'pending' },
       expect.objectContaining({ status: 'approved' }),
       { new: true },
     );
@@ -95,7 +96,7 @@ describe('Approval Gate — no client message without approved approval', () => 
 
   it('WhatsApp.sendMessage is NOT called for non-client_update kinds (quotation)', async () => {
     const approvalId = new Types.ObjectId().toHexString();
-    mockApprovalModel.findByIdAndUpdate.mockResolvedValue({
+    mockApprovalModel.findOneAndUpdate.mockResolvedValue({
       _id: approvalId,
       kind: 'quotation',
       status: 'approved',
@@ -129,7 +130,7 @@ describe('Approval Gate — no client message without approved approval', () => 
       }),
     };
 
-    mockApprovalModel.findByIdAndUpdate.mockResolvedValue(savedApproval);
+    mockApprovalModel.findOneAndUpdate.mockResolvedValue(savedApproval);
 
     const actor = { _id: actorId, rolePermissions: [PERMISSIONS.APPROVALS_DECIDE] };
     await service.approve(approvalId, {}, actor);
@@ -141,6 +142,36 @@ describe('Approval Gate — no client message without approved approval', () => 
       expect.arrayContaining([expect.stringContaining('Rajesh Sharma')]),
       expect.any(String),
     );
+  });
+
+  it.each(['approve', 'reject'] as const)(
+    '%s refuses an approval that was already decided, and sends nothing',
+    async (action) => {
+      // the pending filter matches nothing, but the document exists
+      mockApprovalModel.findOneAndUpdate.mockResolvedValue(null);
+      mockApprovalModel.exists.mockResolvedValue({ _id: 'x' });
+      const actor = { _id: actorId, rolePermissions: [PERMISSIONS.APPROVALS_DECIDE] };
+      const call = action === 'approve'
+        ? service.approve('x', {}, actor)
+        : service.reject('x', 'reason', actor);
+
+      await expect(call).rejects.toThrow('approval.already_decided');
+      expect(mockApprovalModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: 'x', status: 'pending' },
+        expect.anything(),
+        { new: true },
+      );
+      expect(mockWhatsApp.sendTemplate).not.toHaveBeenCalled();
+      expect(mockActivityLog.record).not.toHaveBeenCalled();
+      expect(mockEventEmitter.emit).not.toHaveBeenCalled();
+    },
+  );
+
+  it('approve reports not_found for an unknown id', async () => {
+    mockApprovalModel.findOneAndUpdate.mockResolvedValue(null);
+    mockApprovalModel.exists.mockResolvedValue(null);
+    const actor = { _id: actorId, rolePermissions: [PERMISSIONS.APPROVALS_DECIDE] };
+    await expect(service.approve('x', {}, actor)).rejects.toThrow('approval.not_found');
   });
 
   it('request approval throws Forbidden when actor lacks approvals:request', async () => {

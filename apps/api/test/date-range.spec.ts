@@ -13,6 +13,7 @@ describe('DashboardService.getActivityRange', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
   const range: RangeFn = (period) =>
     (service as unknown as { getActivityRange: RangeFn }).getActivityRange(period);

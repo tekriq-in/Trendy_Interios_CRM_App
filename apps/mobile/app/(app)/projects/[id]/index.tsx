@@ -260,6 +260,7 @@ export default function ProjectDetailScreen() {
 
   const taskCompletionRequired = currentUser?.role === 'Employee' || currentUser?.role === 'Department Head';
   const canRaiseHandover =
+    can(PERMISSIONS.HANDOVERS_RAISE) &&
     !!currentStage &&
     !!nextStage &&
     (!taskCompletionRequired || handoverTasksEligible);
@@ -272,7 +273,7 @@ export default function ProjectDetailScreen() {
     && can(PERMISSIONS.PROJECTS_READ_OWN);
   const canManageProjectTeam = can(PERMISSIONS.PROJECTS_EDIT) || canManageDepartmentTeam;
   const canAdvanceStage = can(PERMISSIONS.PROJECTS_ADVANCE_STAGE) && !!nextStage;
-  const canAdvanceDirect = can(PERMISSIONS.APPROVALS_DECIDE) && canAdvanceStage;
+  const canAdvanceDirect = can(PERMISSIONS.PROJECTS_READ_ALL) && canAdvanceStage;
 
   function memberDepartmentId(member: TeamMember) {
     return typeof member.department === 'object' && member.department

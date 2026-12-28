@@ -169,6 +169,20 @@ export class TasksService {
 
     if (!canEdit) throw new ForbiddenException('auth.insufficient_permissions');
 
+    // Otherwise the assignee-only rule above could be bypassed by first
+    // reassigning someone else's task to yourself.
+    if (dto.assignedToId !== undefined && dto.assignedToId !== task.assignedTo.toString() && !isAssigned) {
+      const isOwnDepartmentHead =
+        actor.roleName === 'Department Head' &&
+        String(task.department) === this.getDepartmentId(actor.department);
+      const canReassign =
+        actor.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL) ||
+        actor.roleName === 'MD' ||
+        actor.roleName === 'GM' ||
+        isOwnDepartmentHead;
+      if (!canReassign) throw new ForbiddenException('auth.insufficient_permissions');
+    }
+
     const update: Record<string, unknown> = {};
     if (dto.title !== undefined) {
       const title = dto.title.trim();

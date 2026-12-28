@@ -138,6 +138,18 @@ describe('Task updates', () => {
     )).resolves.toEqual({ status: 'in_progress' });
   });
 
+  it('does not let another employee take over a task by reassigning it', async () => {
+    const otherEmployeeId = new Types.ObjectId().toHexString();
+
+    await expect(service.update(
+      taskId,
+      { assignedToId: otherEmployeeId },
+      { _id: otherEmployeeId, roleName: 'Employee', rolePermissions: [PERMISSIONS.TASKS_EDIT] },
+    )).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(mockTaskModel.findByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
   it('returns only active employees in the selected department assigned to the project', async () => {
     const teamIds = [new Types.ObjectId(), new Types.ObjectId()];
     const employees = [{ _id: teamIds[0], name: 'Department employee' }];

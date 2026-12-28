@@ -5,7 +5,7 @@ import { store } from '../store';
 import { clearAuth, setAuth } from '../store/slices/auth.slice';
 
 const BASE_URL = Platform.OS === 'web'
-  ? process.env.EXPO_PUBLIC_API_URL_WEB ?? 'http://localhost:3001/api/v1'
+  ? process.env.EXPO_PUBLIC_API_URL_WEB ?? process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1'
   : process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
 
 export const api = axios.create({

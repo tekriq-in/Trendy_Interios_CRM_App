@@ -6,6 +6,7 @@ import { Client, ClientDocument } from '../clients/schemas/client.schema';
 import { Project, ProjectDocument } from '../projects/schemas/project.schema';
 import { Approval, ApprovalDocument } from '../approvals/schemas/approval.schema';
 import { ClientMessage, ClientMessageDocument } from './client-message.schema';
+import { classifyReply } from './reply-intent';
 
 interface WaMessage {
   from: string;
@@ -39,9 +40,6 @@ interface WaWebhookPayload {
     }>;
   }>;
 }
-
-const CONFIRM_WORDS = ['yes', 'ok', 'okay', 'confirm', 'proceed', 'approved', 'sure', 'agree', 'accept'];
-const REJECT_WORDS  = ['no', 'cancel', 'reject', 'disagree', 'hold', 'wait', 'not yet'];
 
 @Injectable()
 export class WebhooksService {
@@ -117,10 +115,9 @@ export class WebhooksService {
     }
 
     const body = message.text.body.trim();
-    const bodyLower = body.toLowerCase();
 
     // STOP opt-out — honour immediately
-    if (bodyLower === 'stop') {
+    if (body.toLowerCase() === 'stop') {
       await this.clientModel.findByIdAndUpdate(client._id, { whatsappOptIn: false });
       this.logger.log(`Client ${client._id} opted out via STOP`);
       return;
@@ -146,8 +143,9 @@ export class WebhooksService {
           .lean())
       : null;
 
-    const isConfirmation = CONFIRM_WORDS.some(w => bodyLower.includes(w));
-    const isRejection    = !isConfirmation && REJECT_WORDS.some(w => bodyLower.includes(w));
+    const intent = classifyReply(body);
+    const isConfirmation = intent === 'confirm';
+    const isRejection    = intent === 'reject';
 
     if (approval && isConfirmation) {
       const customerSheet = approval.kind === 'shade_card_customer';
@@ -178,7 +176,7 @@ export class WebhooksService {
     }
 
     if (!isConfirmation) {
-      // Store free-form or rejection as a ClientMessage for MD/GM inbox
+      // Store free-form, ambiguous or rejection as a ClientMessage for MD/GM inbox
       await this.clientMessageModel.create({
         client: client._id,
         project: projects[0]?._id,

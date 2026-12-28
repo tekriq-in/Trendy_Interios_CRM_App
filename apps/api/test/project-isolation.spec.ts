@@ -110,19 +110,19 @@ describe('TasksService project isolation', () => {
     }).compile();
     return mod.get(TasksService);
   };
-  const editor = { _id: employee._id, rolePermissions: [PERMISSIONS.TASKS_EDIT, PERMISSIONS.TASKS_CREATE, PERMISSIONS.TASKS_DELETE] };
+  const editor = { _id: employee._id, roleName: 'Employee', rolePermissions: [PERMISSIONS.TASKS_EDIT, PERMISSIONS.TASKS_CREATE, PERMISSIONS.TASKS_DELETE] };
 
   beforeEach(() => jest.clearAllMocks());
 
   it('refuses to update a task in a project the user is not assigned to', async () => {
-    taskModel.findById.mockResolvedValue({ _id: id(), project: id(), assignedTo: id() });
+    taskModel.findById.mockResolvedValue({ _id: id(), project: id(), assignedTo: new Types.ObjectId(employee._id) });
     const service = await build(deny());
     await expect(service.update(id().toHexString(), { status: 'done' }, editor)).rejects.toThrow('project.not_found');
     expect(taskModel.findByIdAndUpdate).not.toHaveBeenCalled();
   });
 
   it('updates a task when the user can see its project', async () => {
-    taskModel.findById.mockResolvedValue({ _id: id(), project: id(), assignedTo: id() });
+    taskModel.findById.mockResolvedValue({ _id: id(), project: id(), assignedTo: new Types.ObjectId(employee._id) });
     taskModel.findByIdAndUpdate.mockResolvedValue({ _id: id() });
     const service = await build(allow());
     await service.update(id().toHexString(), { status: 'in_progress' }, editor);

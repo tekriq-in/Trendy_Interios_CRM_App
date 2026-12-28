@@ -213,6 +213,7 @@ export default function TasksScreen() {
               projectTitle={item.projectTitle}
               busy={actions.busyId === item._id}
               canEdit={canEdit}
+              canAct={assigneeId(item) === userId}
               onStart={() => actions.setStatus(item._id, 'in_progress')}
               onDone={() => actions.setStatus(item._id, 'done')}
               onPhoto={() => setPhotoTarget(item)}

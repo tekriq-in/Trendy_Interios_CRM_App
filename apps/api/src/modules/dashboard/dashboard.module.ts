@@ -9,9 +9,11 @@ import { Task, TaskSchema } from '../tasks/schemas/task.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { PurchaseItem, PurchaseItemSchema } from '../purchase-items/schemas/purchase-item.schema';
 import { Handover, HandoverSchema } from '../handovers/schemas/handover.schema';
+import { ProjectAccessModule } from '../../common/access/project-access.module';
 
 @Module({
   imports: [
+    ProjectAccessModule,
     MongooseModule.forFeature([
       { name: Project.name, schema: ProjectSchema },
       { name: Blocker.name, schema: BlockerSchema },

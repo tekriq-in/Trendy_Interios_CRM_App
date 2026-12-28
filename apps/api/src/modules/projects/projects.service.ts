@@ -20,6 +20,7 @@ import { HandoversService } from '../handovers/handovers.service';
 import { ProjectAccessService } from '../../common/access/project-access.service';
 import { PERMISSIONS, DEFAULT_STAGE_WEIGHTS } from '@ti/shared';
 
+
 import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto';
 export { CreateProjectDto, UpdateProjectDto };
 
@@ -528,7 +529,11 @@ export class ProjectsService {
     if (actor.roleName !== 'Department Head') {
       filter.assignedTo = new Types.ObjectId(actor._id);
     } else {
-      const departmentId = actor.department ? String(actor.department) : '';
+      const department = actor.department;
+      // Department references can be populated documents as well as IDs.
+      const departmentId = department && typeof department === 'object' && !(department instanceof Types.ObjectId)
+        ? String((department as { _id?: unknown; id?: unknown })._id ?? (department as { id?: unknown }).id ?? '')
+        : department ? String(department) : '';
       if (!Types.ObjectId.isValid(departmentId)) return true;
       filter.department = new Types.ObjectId(departmentId);
     }

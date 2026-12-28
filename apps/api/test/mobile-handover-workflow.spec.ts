@@ -12,6 +12,7 @@ import { ChatGroupsService } from '../src/modules/chat-groups/chat-groups.servic
 import { HandoversService } from '../src/modules/handovers/handovers.service';
 import { ProjectAccessService } from '../src/common/access/project-access.service';
 import { PERMISSIONS } from '@ti/shared';
+import { ForbiddenException } from '@nestjs/common';
 
 describe('Mobile handover workflow', () => {
   let service: ProjectsService;
@@ -110,7 +111,6 @@ describe('Mobile handover workflow', () => {
     service = module.get<ProjectsService>(ProjectsService);
     jest.clearAllMocks();
   });
-
   it('auto-approves an admin mobile handover and advances the project exactly once', async () => {
     const existing = {
       project: new Types.ObjectId(projectId),
@@ -190,6 +190,23 @@ describe('Mobile handover workflow', () => {
       assignedTo: expect.any(Types.ObjectId),
     });
     expect(handovers.raiseFromMobile).not.toHaveBeenCalled();
+  });
+
+  it('uses the department ID when checking completion with a populated department', async () => {
+    const departmentId = new Types.ObjectId();
+    const result = await service.getHandoverEligibility(projectId, {
+      _id: new Types.ObjectId().toHexString(),
+      roleName: 'Department Head',
+      department: { _id: departmentId } as unknown as Types.ObjectId,
+      rolePermissions: [],
+    });
+
+    expect(result).toEqual({ eligible: true });
+    expect(taskModel.findOne).toHaveBeenCalledWith({
+      project: new Types.ObjectId(projectId),
+      status: { $ne: 'done' },
+      department: departmentId,
+    });
   });
 
   it('blocks a Department Head mobile handover while their department has incomplete project tasks', async () => {

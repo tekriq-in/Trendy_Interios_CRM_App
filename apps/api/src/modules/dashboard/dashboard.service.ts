@@ -9,6 +9,7 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 import { PurchaseItem, PurchaseItemDocument } from '../purchase-items/schemas/purchase-item.schema';
 import { Handover, HandoverDocument } from '../handovers/schemas/handover.schema';
 import { PERMISSIONS } from '@ti/shared';
+import { ProjectAccessService } from '../../common/access/project-access.service';
 
 type ActivityPeriod = { from?: string; to?: string };
 type DashboardActor = {
@@ -28,6 +29,7 @@ export class DashboardService {
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(PurchaseItem.name) private purchaseItemModel: Model<PurchaseItemDocument>,
     @InjectModel(Handover.name) private handoverModel: Model<HandoverDocument>,
+    private projectAccess: ProjectAccessService,
   ) {}
 
   private getActivityRange(period: ActivityPeriod) {
@@ -61,14 +63,8 @@ export class DashboardService {
     return range;
   }
 
-  private async getAssignedProjectIds(actor: DashboardActor): Promise<Types.ObjectId[] | null> {
-    if (actor.rolePermissions.includes(PERMISSIONS.PROJECTS_READ_ALL)) return null;
-
-    const projects = await this.projectModel
-      .find({ assignedTeam: new Types.ObjectId(actor._id) })
-      .select('_id')
-      .lean();
-    return projects.map((project) => new Types.ObjectId(String(project._id)));
+  private getVisibleProjectIds(actor: DashboardActor): Promise<Types.ObjectId[] | null> {
+    return this.projectAccess.visibleProjectIds(actor);
   }
 
   private async getProjectsWithActivity(
@@ -120,7 +116,7 @@ export class DashboardService {
   }
 
   private async getProjectIds(period: ActivityPeriod, actor: DashboardActor) {
-    const projectScope = await this.getAssignedProjectIds(actor);
+    const projectScope = await this.getVisibleProjectIds(actor);
     const activityProjectIds = await this.getProjectsWithActivity(period, projectScope);
     return activityProjectIds ?? projectScope?.map(String) ?? null;
   }

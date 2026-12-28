@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import { api } from '../../../src/services/api';
 import { useCurrentUser } from '../../../src/hooks/useCurrentUser';
-import { Badge, Card, ProgressBar, ScreenHeader } from '../../../src/components/ui';
+import { Badge, Card, ErrorState, ProgressBar, ScreenHeader } from '../../../src/components/ui';
 import { colors, font, radius, spacing, type Tone, toneColors } from '../../../src/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -40,6 +40,7 @@ export default function HomeScreen() {
   const [openBlockers, setOpenBlockers] = useState(0);
   const [waitingHandovers, setWaitingHandovers] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -60,8 +61,10 @@ export default function HomeScreen() {
           return mine.has(pid) && (h.status === 'draft' || h.status === 'confirmed');
         }).length,
       );
+      setLoadFailed(false);
     } catch {
-      // Offline or server asleep: keep showing the last numbers.
+      // Don't present a failed request as a successfully loaded empty dashboard.
+      setLoadFailed(true);
     }
   }, []);
 
@@ -73,8 +76,11 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await load();
-    setRefreshing(false);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
   }, [load]);
 
   const firstName = (user?.name ?? '').split(' ')[0] || '';
@@ -88,6 +94,14 @@ export default function HomeScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
+        {loadFailed ? (
+          <ErrorState
+            title={t('common.couldNotLoad')}
+            message={t('common.checkConnection')}
+            retryLabel={t('common.retry')}
+            onRetry={() => void load()}
+          />
+        ) : <>
         <Text style={styles.section}>{t('home.today')}</Text>
         <View style={styles.tiles}>
           <Tile
@@ -150,6 +164,7 @@ export default function HomeScreen() {
             </Card>
           ))
         )}
+        </>}
       </ScrollView>
     </View>
   );

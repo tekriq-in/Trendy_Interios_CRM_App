@@ -135,20 +135,22 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
   const [dropdown, setDropdown] = useState<DropdownName>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const defaultProjectId = projects.length === 1 ? projects[0]._id : '';
+  const defaultProjectStage = projects.length === 1 ? stageId(projects[0]) ?? '' : '';
 
   useEffect(() => {
     if (!visible) return;
-    setProjectId(projects.length === 1 ? projects[0]._id : '');
+    setProjectId(defaultProjectId);
     setTitle('');
     setDueDateValue(null);
     setDatePickerVisible(false);
-    setAssignmentMode(false);
-    setDepartmentId('');
+    setAssignmentMode(canAssignTasks);
+    setDepartmentId(departmentHeadDepartmentId ?? (canAssignTasks ? defaultProjectStage : ''));
     setAssignedToId('');
     setEmployees([]);
     setDropdown(null);
     setError('');
-  }, [visible, projects]);
+  }, [visible, defaultProjectId, defaultProjectStage, canAssignTasks, departmentHeadDepartmentId]);
 
   useEffect(() => {
     if (!visible || !canAssignTasks) return;
@@ -188,7 +190,8 @@ export function CreateTaskSheet({ visible, onClose, projects, userId, canAssignT
 
   function selectProject(id: string) {
     setProjectId(id);
-    setDepartmentId(isDepartmentHead ? departmentHeadDepartmentId ?? '' : '');
+    const selected = projects.find((p) => p._id === id);
+    setDepartmentId(isDepartmentHead ? departmentHeadDepartmentId ?? '' : selected ? stageId(selected) ?? '' : '');
     setAssignedToId('');
     setEmployees([]);
     setDropdown(null);

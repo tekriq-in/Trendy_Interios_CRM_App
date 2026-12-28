@@ -13,6 +13,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { isMfaChallengeExpired } from '@ti/shared';
 import axios from 'axios';
 import { api } from '../src/services/api';
 import { setAuth } from '../src/store/slices/auth.slice';
@@ -95,7 +96,13 @@ export default function LoginScreen() {
       });
       await finishSignIn(res.data.accessToken, res.data.refreshToken);
     } catch (err) {
-      setError(failureMessage(err, 'login.errMfa'));
+      if (axios.isAxiosError(err) && isMfaChallengeExpired(err.response?.data?.message)) {
+        setMfaChallenge(null);
+        setMfaToken('');
+        setError(t('login.errMfaExpired'));
+      } else {
+        setError(failureMessage(err, 'login.errMfa'));
+      }
     } finally {
       setLoading(false);
     }

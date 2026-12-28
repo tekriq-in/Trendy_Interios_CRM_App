@@ -3,6 +3,8 @@
 import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth.store';
+import { isMfaChallengeExpired } from '@ti/shared';
+import en from '@/i18n/messages/en.json';
 import axios from 'axios';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
@@ -93,8 +95,14 @@ export default function LoginPage() {
         { challengeToken, token: mfaToken },
       );
       finishSignIn(res.data.accessToken, res.data.refreshToken, identifier);
-    } catch {
-      setError('Invalid MFA code. Please try again.');
+    } catch (err: unknown) {
+      if (isMfaChallengeExpired((err as { response?: { data?: { message?: string } } }).response?.data?.message)) {
+        setMfaRequired(false);
+        setMfaToken('');
+        setError(en.auth.mfaExpired);
+      } else {
+        setError('Invalid MFA code. Please try again.');
+      }
     } finally {
       setLoading(false);
     }

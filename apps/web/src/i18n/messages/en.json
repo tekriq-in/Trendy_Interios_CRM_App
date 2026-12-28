@@ -13,7 +13,8 @@
     "login": "Sign In",
     "mfaPrompt": "Enter the 6-digit code from your authenticator app.",
     "invalidCredentials": "Invalid credentials. Please try again.",
-    "invalidMfa": "Invalid MFA token. Please try again."
+    "invalidMfa": "Invalid MFA token. Please try again.",
+    "mfaExpired": "Your sign-in timed out. Enter your password again."
   },
   "project": {
     "notFound": "Project not found.",

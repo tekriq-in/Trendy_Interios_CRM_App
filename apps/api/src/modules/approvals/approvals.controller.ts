@@ -62,6 +62,15 @@ export class ApprovalsController {
     return this.service.approve(id, dto, actor);
   }
 
+  @Patch(':id/complete')
+  @RequirePermissions(PERMISSIONS.APPROVALS_DECIDE)
+  complete(
+    @Param('id') id: string,
+    @CurrentUser() actor: { _id: string; rolePermissions: string[] },
+  ) {
+    return this.service.complete(id, actor);
+  }
+
   @Patch(':id/reject')
   @RequirePermissions(PERMISSIONS.APPROVALS_DECIDE)
   reject(

@@ -56,6 +56,11 @@ export class Approval {
   @Prop({ default: false })
   whatsappScheduled: boolean;
 
+  // Side effects of an approval that have not completed yet. Written together with
+  // the decision, so a failure (or a crash) stays visible and can be completed later.
+  @Prop({ type: [String], default: [] })
+  pendingSideEffects: string[];
+
   // Phase A — template language and delivery tracking
   @Prop({ type: String, enum: ['en', 'ta'], default: 'en' })
   language: string;

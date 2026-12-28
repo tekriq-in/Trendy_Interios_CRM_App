@@ -36,6 +36,7 @@ interface Approval {
   whatsappScheduled?: boolean;
   whatsappDeliveryStatus?: 'sent' | 'delivered' | 'read' | 'failed';
   customerConfirmed?: boolean;
+  pendingSideEffects?: string[];
   linkedDocument?: LinkedDocument;
 }
 
@@ -158,13 +159,28 @@ export default function ApprovalsPage() {
 
   const approveMut = useMutation({
     mutationFn: ({ id, finalMessage }: { id: string; finalMessage?: string }) =>
-      apiClient.patch(`/approvals/${id}/approve`, { finalMessage }),
-    onSuccess: () => {
+      apiClient.patch<{ pendingSideEffects?: string[] }>(`/approvals/${id}/approve`, { finalMessage }),
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['approvals'] });
       qc.invalidateQueries({ queryKey: ['dashboard-approvals'] });
-      toast('success', 'Approval sent — WhatsApp message dispatched.');
+      if (res.data.pendingSideEffects?.length) {
+        toast('error', 'Approved, but some follow-up steps failed. See History.');
+      } else {
+        toast('success', 'Approval sent — WhatsApp message dispatched.');
+      }
     },
     onError: () => toast('error', 'Failed to approve. Please try again.'),
+  });
+
+  const completeMut = useMutation({
+    mutationFn: (id: string) =>
+      apiClient.patch<{ pendingSideEffects?: string[] }>(`/approvals/${id}/complete`),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['approvals'] });
+      if (res.data.pendingSideEffects?.length) toast('error', 'Some steps still failed.');
+      else toast('success', 'Approval completed.');
+    },
+    onError: () => toast('error', 'Failed to complete. Please try again.'),
   });
 
   const rejectMut = useMutation({
@@ -502,6 +518,21 @@ export default function ApprovalsPage() {
                         </div>
                         {a.rejectionReason && (
                           <p className="text-xs text-red-500 mt-1">Rejected: {a.rejectionReason}</p>
+                        )}
+                        {a.status === 'approved' && !!a.pendingSideEffects?.length && (
+                          <p className="text-xs text-red-600 mt-1">
+                            Not completed: {a.pendingSideEffects.join(', ').replace(/_/g, ' ')}
+                            {canDecide && (
+                              <button
+                                type="button"
+                                onClick={() => completeMut.mutate(a._id)}
+                                disabled={completeMut.isPending}
+                                className="ml-2 font-semibold underline disabled:opacity-50"
+                              >
+                                Retry
+                              </button>
+                            )}
+                          </p>
                         )}
                         {a.generatedMessage && a.status === 'approved' && (
                           <p className="text-xs text-slate-500 mt-1 italic truncate max-w-md">{a.generatedMessage}</p>

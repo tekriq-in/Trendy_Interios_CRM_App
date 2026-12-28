@@ -28,7 +28,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   verifyMfa(@Body() dto: MfaVerifyDto) {
-    return this.authService.verifyMfa(dto.userId, dto.token);
+    return this.authService.verifyMfa(dto.challengeToken, dto.token);
   }
 
   @Post('mfa/setup')

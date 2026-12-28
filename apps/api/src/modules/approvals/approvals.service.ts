@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Inject } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException, ConflictException, Inject } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
@@ -10,8 +10,22 @@ import { MessageGeneratorService, GenerateMessageDto, GenerateMessageResult } fr
 import { Project, ProjectDocument } from '../projects/schemas/project.schema';
 import { ProjectAccessService } from '../../common/access/project-access.service';
 
+const SIDE_EFFECTS = ['activity_log', 'client_message', 'project_status', 'stage_advance'] as const;
+type SideEffect = (typeof SIDE_EFFECTS)[number];
+
+// Kinds that message the client once approved, with their WhatsApp template
+const TEMPLATE_MAP: Record<string, string> = {
+  client_update: 'project_update',
+  quotation: 'quotation_ready',
+  order_confirmation: 'order_confirmed',
+  drawing: 'drawing_ready',
+  customer_sign_off: 'customer_sign_off',
+};
+
 @Injectable()
 export class ApprovalsService {
+  private readonly logger = new Logger(ApprovalsService.name);
+
   constructor(
     @InjectModel(Approval.name) private approvalModel: Model<ApprovalDocument>,
     @InjectModel(Project.name) private projectModel: Model<ProjectDocument>,
@@ -155,95 +169,167 @@ export class ApprovalsService {
     return approval;
   }
 
+  /**
+   * Applies a decision only while the approval is still pending. The status is part
+   * of the update filter so two concurrent decisions cannot both win (and send twice).
+   */
+  private async decide(id: string, update: Record<string, unknown>) {
+    const approval = await this.approvalModel.findOneAndUpdate(
+      { _id: id, status: 'pending' },
+      update,
+      { new: true },
+    );
+    if (approval) return approval;
+    if (await this.approvalModel.exists({ _id: id })) {
+      throw new ConflictException('approval.already_decided');
+    }
+    throw new NotFoundException('approval.not_found');
+  }
+
   async approve(id: string, dto: { finalMessage?: string }, actor: { _id: string; rolePermissions: string[] }) {
     if (!actor.rolePermissions.includes(PERMISSIONS.APPROVALS_DECIDE)) {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
 
-    const approval = await this.approvalModel.findByIdAndUpdate(
-      id,
-      {
-        status: 'approved',
-        approver: new Types.ObjectId(actor._id),
-        approvedAt: new Date(),
-        ...(dto.finalMessage ? { generatedMessage: dto.finalMessage.trim() } : {}),
-      },
-      { new: true },
-    );
-    if (!approval) throw new NotFoundException('approval.not_found');
-
-    await this.activityLog.record({
-      actor: actor._id,
-      action: 'approval.approved',
-      entity: 'approvals',
-      entityId: id,
-      metadata: { kind: approval.kind },
+    const approval = await this.decide(id, {
+      status: 'approved',
+      approver: new Types.ObjectId(actor._id),
+      approvedAt: new Date(),
+      pendingSideEffects: [...SIDE_EFFECTS],
+      ...(dto.finalMessage ? { generatedMessage: dto.finalMessage.trim() } : {}),
     });
 
-    const TEMPLATE_MAP: Record<string, string> = {
-      client_update: 'project_update',
-      quotation: 'quotation_ready',
-      order_confirmation: 'order_confirmed',
-      drawing: 'drawing_ready',
-      customer_sign_off: 'customer_sign_off',
+    return this.runSideEffects(approval, [...SIDE_EFFECTS], actor._id);
+  }
+
+  /** Runs whatever an earlier approve() could not finish. Safe to call repeatedly. */
+  async complete(id: string, actor: { _id: string; rolePermissions: string[] }) {
+    if (!actor.rolePermissions.includes(PERMISSIONS.APPROVALS_DECIDE)) {
+      throw new ForbiddenException('auth.insufficient_permissions');
+    }
+
+    const approval = await this.approvalModel.findById(id);
+    if (!approval) throw new NotFoundException('approval.not_found');
+    if (approval.status !== 'approved') throw new ConflictException('approval.not_approved');
+
+    const pending = SIDE_EFFECTS.filter((step) => approval.pendingSideEffects?.includes(step));
+    return this.runSideEffects(approval, pending, actor._id);
+  }
+
+  /** Each step runs on its own: one failing does not stop the others. */
+  private async runSideEffects(approval: ApprovalDocument, steps: SideEffect[], actorId: string) {
+    const id = String(approval._id);
+    const projectId = approval.project ? String(approval.project) : undefined;
+    const run: Record<SideEffect, () => Promise<unknown>> = {
+      activity_log: () =>
+        this.activityLog.record({
+          actor: String(approval.approver ?? actorId),
+          action: 'approval.approved',
+          entity: 'approvals',
+          entityId: id,
+          metadata: { kind: approval.kind },
+        }),
+      client_message: () => this.sendClientMessage(approval),
+      // If the project was waiting for client approval, reset it back to active
+      project_status: async () => {
+        if (!projectId) return;
+        await this.projectModel.updateOne(
+          { _id: projectId, status: 'waiting_for_client_approval' },
+          { $set: { status: 'active' } },
+        );
+      },
+      stage_advance: async () => {
+        if (approval.kind !== 'stage_advance' || !approval.metadata?.['nextStageId']) return;
+        await this.eventEmitter.emitAsync('stage_advance.approved', {
+          projectId,
+          nextStageId: String(approval.metadata['nextStageId']),
+          approvedBy: String(approval.approver ?? actorId),
+          approvedAt: approval.approvedAt,
+        });
+      },
     };
 
-    if (TEMPLATE_MAP[approval.kind]) {
-      await approval.populate({
-        path: 'project',
-        populate: { path: 'client', select: 'phone name whatsappOptIn' },
-      });
-      const project = approval.project as unknown as {
-        title: string;
-        client: { phone: string; name: string; whatsappOptIn: boolean };
-      };
-
-      if (project?.client?.phone && project.client.whatsappOptIn !== false) {
-        const { name: clientName, phone } = project.client;
-        const templateName = TEMPLATE_MAP[approval.kind];
-        const language = approval.language ?? 'en';
-
-        let params: string[];
-        if (approval.kind === 'client_update') {
-          params = [clientName, project.title, approval.generatedMessage?.trim() ?? ''];
-        } else if (approval.kind === 'quotation') {
-          params = [clientName, project.title, approval.generatedMessage?.trim() ?? ''];
-        } else if (approval.kind === 'drawing') {
-          params = [clientName, project.title, ''];
-        } else if (approval.kind === 'customer_sign_off') {
-          params = [clientName, project.title, ''];
-        } else {
-          params = [clientName, project.title];
-        }
-
-        const wamid = await this.whatsapp.sendTemplate(phone, templateName, params, language);
-        approval.whatsappScheduled = true;
-        if (wamid) {
-          approval.whatsappMessageId = wamid;
-          approval.whatsappDeliveryStatus = 'sent';
-        }
-        await approval.save();
+    const failed: SideEffect[] = [];
+    for (const step of steps) {
+      try {
+        await run[step]();
+        await this.approvalModel.updateOne({ _id: id }, { $pull: { pendingSideEffects: step } });
+      } catch (err) {
+        failed.push(step);
+        this.logger.error(`Approval ${id}: ${step} failed: ${(err as Error).message}`);
       }
     }
 
-    // If project was waiting for client approval, reset it back to active
-    if (approval.project) {
-      await this.projectModel.updateOne(
-        { _id: approval.project, status: 'waiting_for_client_approval' },
-        { $set: { status: 'active' } },
-      );
+    approval.pendingSideEffects = failed;
+    if (failed.length) {
+      await this.activityLog
+        .record({
+          actor: actorId,
+          action: 'approval.side_effect_failed',
+          entity: 'approvals',
+          entityId: id,
+          metadata: { failed },
+        })
+        .catch((err: Error) => this.logger.error(`Approval ${id}: could not log failure: ${err.message}`));
     }
-
-    // For stage_advance approvals: trigger the actual stage change
-    if (approval.kind === 'stage_advance' && approval.metadata?.['nextStageId']) {
-      this.eventEmitter.emit('stage_advance.approved', {
-        projectId: String(approval.project),
-        nextStageId: String(approval.metadata['nextStageId']),
-        approvedBy: actor._id,
-      });
-    }
-
     return approval;
+  }
+
+  /**
+   * Sends the client message at most once. `whatsappScheduled` is claimed before
+   * sending and released only when the provider says nothing was sent. If the send
+   * throws, delivery is unknown, so the claim is kept and it is never sent again.
+   */
+  private async sendClientMessage(approval: ApprovalDocument) {
+    const templateName = TEMPLATE_MAP[approval.kind];
+    if (!templateName) return;
+
+    const id = String(approval._id);
+    if (approval.whatsappScheduled) {
+      if (approval.whatsappMessageId) return;
+      throw new Error('delivery unknown, check WhatsApp before contacting the client again');
+    }
+
+    await approval.populate({
+      path: 'project',
+      populate: { path: 'client', select: 'phone name whatsappOptIn' },
+    });
+    const project = approval.project as unknown as {
+      title: string;
+      client: { phone: string; name: string; whatsappOptIn: boolean };
+    };
+    if (!project?.client?.phone || project.client.whatsappOptIn === false) return;
+
+    const { name: clientName, phone } = project.client;
+    let params: string[];
+    if (approval.kind === 'client_update' || approval.kind === 'quotation') {
+      params = [clientName, project.title, approval.generatedMessage?.trim() ?? ''];
+    } else if (approval.kind === 'drawing' || approval.kind === 'customer_sign_off') {
+      params = [clientName, project.title, ''];
+    } else {
+      params = [clientName, project.title];
+    }
+
+    const claim = await this.approvalModel.updateOne(
+      { _id: id, status: 'approved', whatsappScheduled: { $ne: true } },
+      { $set: { whatsappScheduled: true } },
+    );
+    if (!claim.modifiedCount) throw new Error('message is already being sent');
+    approval.whatsappScheduled = true;
+
+    const wamid = await this.whatsapp.sendTemplate(phone, templateName, params, approval.language ?? 'en');
+    if (!wamid) {
+      approval.whatsappScheduled = false;
+      await this.approvalModel.updateOne({ _id: id }, { $set: { whatsappScheduled: false } });
+      throw new Error('WhatsApp did not accept the message');
+    }
+
+    approval.whatsappMessageId = wamid;
+    approval.whatsappDeliveryStatus = 'sent';
+    await this.approvalModel.updateOne(
+      { _id: id },
+      { $set: { whatsappMessageId: wamid, whatsappDeliveryStatus: 'sent' } },
+    );
   }
 
   @OnEvent('stage_advance.requested')
@@ -286,16 +372,11 @@ export class ApprovalsService {
       throw new ForbiddenException('auth.insufficient_permissions');
     }
 
-    const approval = await this.approvalModel.findByIdAndUpdate(
-      id,
-      {
-        status: 'rejected',
-        approver: new Types.ObjectId(actor._id),
-        rejectionReason: reason,
-      },
-      { new: true },
-    );
-    if (!approval) throw new NotFoundException('approval.not_found');
+    const approval = await this.decide(id, {
+      status: 'rejected',
+      approver: new Types.ObjectId(actor._id),
+      rejectionReason: reason,
+    });
 
     await this.activityLog.record({
       actor: actor._id,

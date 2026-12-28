@@ -1,7 +1,3 @@
-jest.mock('@nestjs/schedule', () => ({
-  Cron: () => () => undefined,
-}));
-
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { PERMISSIONS } from '@ti/shared';
@@ -29,10 +25,8 @@ function setup(opts: { deptExists?: boolean; settings?: unknown[]; projects?: un
   const service = new SlaService(
     slaModel as never,
     projectModel as never,
-    {} as never,
     departmentModel as never,
     { record: jest.fn() } as never,
-    { emit: jest.fn() } as never,
   );
   return { service, slaModel, departmentModel };
 }

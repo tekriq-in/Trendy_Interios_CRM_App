@@ -46,15 +46,34 @@ export class AuthService {
     if (!valid) throw new UnauthorizedException('auth.invalid_credentials');
 
     if (user.mfaEnabled) {
-      return { requiresMfa: true, userId: String(user._id) };
+      // Proof that the password was checked; verifyMfa accepts nothing else
+      const challengeToken = this.jwtService.sign(
+        { sub: String(user._id) },
+        { secret: this.mfaChallengeSecret(), expiresIn: '5m' },
+      );
+      return { requiresMfa: true, challengeToken };
     }
 
     return this.generateTokens(user);
   }
 
-  async verifyMfa(userId: string, token: string) {
+  // Distinct from JWT_SECRET so a challenge can never be used as an access token
+  private mfaChallengeSecret() {
+    return `${this.config.getOrThrow<string>('JWT_SECRET')}:mfa-challenge`;
+  }
+
+  async verifyMfa(challengeToken: string, token: string) {
+    let userId: string;
+    try {
+      ({ sub: userId } = this.jwtService.verify<{ sub: string }>(challengeToken, {
+        secret: this.mfaChallengeSecret(),
+      }));
+    } catch {
+      throw new UnauthorizedException('auth.invalid_token');
+    }
+
     const user = await this.userModel
-      .findById(userId)
+      .findOne({ _id: userId, isActive: true, mfaEnabled: true })
       .select('+mfaSecret')
       .populate<{ role: { _id: string; permissions: string[]; name: string } }>('role', 'permissions name')
       .populate<{ department: { _id: string; name: string } | null }>('department', 'name')

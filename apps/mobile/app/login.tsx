@@ -13,6 +13,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { isMfaChallengeExpired } from '@ti/shared';
 import axios from 'axios';
 import { api } from '../src/services/api';
 import { setAuth } from '../src/store/slices/auth.slice';
@@ -24,7 +25,7 @@ import { colors, font, radius, size } from '../src/theme';
 
 type LoginResponse = {
   requiresMfa?: boolean;
-  userId?: string;
+  challengeToken?: string;
   accessToken?: string;
   refreshToken?: string;
 };
@@ -39,7 +40,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [mfaToken, setMfaToken] = useState('');
-  const [mfaUserId, setMfaUserId] = useState<string | null>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -70,8 +71,8 @@ export default function LoginScreen() {
         identifier: identifier.trim(),
         password,
       });
-      if (res.data.requiresMfa && res.data.userId) {
-        setMfaUserId(res.data.userId);
+      if (res.data.requiresMfa && res.data.challengeToken) {
+        setMfaChallenge(res.data.challengeToken);
       } else if (res.data.accessToken && res.data.refreshToken) {
         await finishSignIn(res.data.accessToken, res.data.refreshToken);
       } else {
@@ -85,23 +86,29 @@ export default function LoginScreen() {
   }
 
   async function handleMfa() {
-    if (!mfaUserId || mfaToken.length < 6) return;
+    if (!mfaChallenge || mfaToken.length < 6) return;
     setLoading(true);
     setError('');
     try {
       const res = await api.post<{ accessToken: string; refreshToken: string }>('/auth/mfa/verify', {
-        userId: mfaUserId,
+        challengeToken: mfaChallenge,
         token: mfaToken,
       });
       await finishSignIn(res.data.accessToken, res.data.refreshToken);
     } catch (err) {
-      setError(failureMessage(err, 'login.errMfa'));
+      if (axios.isAxiosError(err) && isMfaChallengeExpired(err.response?.data?.message)) {
+        setMfaChallenge(null);
+        setMfaToken('');
+        setError(t('login.errMfaExpired'));
+      } else {
+        setError(failureMessage(err, 'login.errMfa'));
+      }
     } finally {
       setLoading(false);
     }
   }
 
-  const inMfa = mfaUserId !== null;
+  const inMfa = mfaChallenge !== null;
   const pick = (lng: Language) => dispatch(setLanguage(lng));
 
   return (
@@ -217,7 +224,7 @@ export default function LoginScreen() {
                 label={t('login.backToSignIn')}
                 variant="ghost"
                 onPress={() => {
-                  setMfaUserId(null);
+                  setMfaChallenge(null);
                   setMfaToken('');
                   setError('');
                 }}

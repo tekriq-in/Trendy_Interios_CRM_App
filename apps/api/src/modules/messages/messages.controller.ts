@@ -19,6 +19,7 @@ import { Message, MessageDocument } from './messages.schema';
 import { ChatGroup, ChatGroupDocument } from '../chat-groups/chat-group.schema';
 import { PERMISSIONS } from '@ti/shared';
 import { MessagesGateway } from './messages.gateway';
+import { ChatGroupsService } from '../chat-groups/chat-groups.service';
 
 @UseGuards(JwtAuthGuard)
 @Controller('messages')
@@ -27,6 +28,7 @@ export class MessagesController {
     @InjectModel(Message.name) private messageModel: Model<MessageDocument>,
     @InjectModel(ChatGroup.name) private groupModel: Model<ChatGroupDocument>,
     private readonly messagesGateway: MessagesGateway,
+    private readonly chatGroups: ChatGroupsService,
   ) {}
 
   @Get(':channel(*)')
@@ -38,21 +40,14 @@ export class MessagesController {
   ) {
     const decodedChannel = decodeURIComponent(channel);
 
-    const group = await this.groupModel
-      .findOne({ channel: decodedChannel, isActive: true })
-      .select('type members')
-      .lean();
-
-    if (group) {
-      const isDeptChannel = group.type === 'department';
-      const canReadAll = actor.rolePermissions?.includes(PERMISSIONS.PROJECTS_READ_ALL);
-      const isMember = group.members.some(
-        (m: Types.ObjectId) => String(m) === actor._id,
-      );
-      if (!isDeptChannel && !isMember && !canReadAll) {
-        throw new ForbiddenException('messages.channel_access_denied');
-      }
-    }
+    // Same rule as the socket. A channel with no active group is closed: it used to be
+    // readable by anyone, which exposed the history of removed or unlisted channels.
+    const allowed = await this.chatGroups.canAccessChannel(
+      actor._id,
+      actor.rolePermissions?.includes(PERMISSIONS.PROJECTS_READ_ALL) ?? false,
+      decodedChannel,
+    );
+    if (!allowed) throw new ForbiddenException('messages.channel_access_denied');
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const [data, total] = await Promise.all([

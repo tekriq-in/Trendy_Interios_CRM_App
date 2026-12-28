@@ -6,6 +6,7 @@ import { Message, MessageSchema } from './messages.schema';
 import { MessagesGateway } from './messages.gateway';
 import { MessagesController } from './messages.controller';
 import { ChatGroupsModule } from '../chat-groups/chat-groups.module';
+import { ProjectAccessModule } from '../../common/access/project-access.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { Role, RoleSchema } from '../roles/schemas/role.schema';
@@ -25,6 +26,7 @@ import { ChatGroup, ChatGroupSchema } from '../chat-groups/chat-group.schema';
     }),
     ChatGroupsModule,
     NotificationsModule,
+    ProjectAccessModule,
   ],
   controllers: [MessagesController],
   providers: [MessagesGateway],

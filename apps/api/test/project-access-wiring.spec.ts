@@ -9,6 +9,9 @@ import { BlockersModule } from '../src/modules/blockers/blockers.module';
 import { TasksService } from '../src/modules/tasks/tasks.service';
 import { HandoversService } from '../src/modules/handovers/handovers.service';
 import { BlockersService } from '../src/modules/blockers/blockers.service';
+import { ConfigModule } from '@nestjs/config';
+import { MessagesModule } from '../src/modules/messages/messages.module';
+import { ClientsModule } from '../src/modules/clients/clients.module';
 
 /** Stands in for MongooseModule.forRoot so the real feature modules can be built without a database. */
 @Global()
@@ -21,12 +24,13 @@ class StubDatabaseModule {}
 /**
  * The unit tests mock ProjectAccessService, so a missing module import would only
  * show up when the real app boots. This compiles the real modules to prove the
- * dependency is wired in all three.
+ * dependency is wired in each.
  */
 describe('ProjectAccessService wiring', () => {
-  it('is provided to the tasks, handovers and blockers modules', async () => {
+  it('is provided to the tasks, handovers, blockers, messages and clients modules', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [StubDatabaseModule, EventEmitterModule.forRoot(), TasksModule, HandoversModule, BlockersModule],
+      imports: [StubDatabaseModule, EventEmitterModule.forRoot(), TasksModule, HandoversModule, BlockersModule,
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), MessagesModule, ClientsModule],
     }).compile();
 
     expect(moduleRef.get(TasksService, { strict: false })).toBeInstanceOf(TasksService);

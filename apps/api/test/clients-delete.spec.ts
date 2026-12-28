@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
+import { ProjectAccessService } from '../src/common/access/project-access.service';
 import { ClientsService } from '../src/modules/clients/clients.service';
 import { ActivityLogService } from '../src/modules/activity-log/activity-log.service';
 
@@ -68,6 +69,7 @@ describe('ClientsService permanent deletion', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ClientsService,
+        { provide: ProjectAccessService, useValue: {} },
         ...Object.entries(models).map(([name, model]) => ({
           provide: getModelToken(name),
           useValue: model,

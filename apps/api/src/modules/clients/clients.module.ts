@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ClientsService } from './clients.service';
 import { ClientsController } from './clients.controller';
 import { Client, ClientSchema } from './schemas/client.schema';
+import { ProjectAccessModule } from '../../common/access/project-access.module';
 import { ActivityLogModule } from '../activity-log/activity-log.module';
 import { Project, ProjectSchema } from '../projects/schemas/project.schema';
 import { Task, TaskSchema } from '../tasks/schemas/task.schema';
@@ -35,6 +36,7 @@ import { User, UserSchema } from '../users/schemas/user.schema';
       { name: User.name, schema: UserSchema },
     ]),
     ActivityLogModule,
+    ProjectAccessModule,
   ],
   providers: [ClientsService],
   controllers: [ClientsController],

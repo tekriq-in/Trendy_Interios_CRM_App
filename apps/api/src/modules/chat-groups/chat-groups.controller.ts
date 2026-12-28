@@ -53,9 +53,9 @@ export class ChatGroupsController {
   addMember(
     @Param('id') id: string,
     @Body('userId') userId: string,
-    @Request() req: { user: { _id: string } },
+    @Request() req: { user: { _id: string; rolePermissions?: string[] } },
   ) {
-    return this.service.addMember(id, userId, req.user._id);
+    return this.service.addMember(id, userId, req.user._id, req.user.rolePermissions ?? []);
   }
 
   @Delete(':id/members/:userId')
@@ -70,9 +70,9 @@ export class ChatGroupsController {
   @Patch(':id/join')
   join(
     @Param('id') id: string,
-    @Request() req: { user: { _id: string } },
+    @Request() req: { user: { _id: string; rolePermissions?: string[] } },
   ) {
-    return this.service.joinGroup(id, req.user._id);
+    return this.service.joinGroup(id, req.user._id, req.user.rolePermissions ?? []);
   }
 
   @Patch(':id/leave')

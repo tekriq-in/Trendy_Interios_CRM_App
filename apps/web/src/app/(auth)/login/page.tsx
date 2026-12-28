@@ -15,7 +15,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaToken, setMfaToken] = useState('');
-  const [userId, setUserId] = useState('');
+  const [challengeToken, setChallengeToken] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -56,14 +56,14 @@ export default function LoginPage() {
     try {
       const res = await axios.post<{
         requiresMfa?: boolean;
-        userId?: string;
+        challengeToken?: string;
         accessToken?: string;
         refreshToken?: string;
       }>(`${API_URL}/auth/login`, { identifier: id, password });
 
       if (res.data.requiresMfa) {
         setMfaRequired(true);
-        setUserId(res.data.userId!);
+        setChallengeToken(res.data.challengeToken!);
       } else {
         finishSignIn(res.data.accessToken!, res.data.refreshToken!, id);
       }
@@ -90,7 +90,7 @@ export default function LoginPage() {
     try {
       const res = await axios.post<{ accessToken: string; refreshToken: string }>(
         `${API_URL}/auth/mfa/verify`,
-        { userId, token: mfaToken },
+        { challengeToken, token: mfaToken },
       );
       finishSignIn(res.data.accessToken, res.data.refreshToken, identifier);
     } catch {

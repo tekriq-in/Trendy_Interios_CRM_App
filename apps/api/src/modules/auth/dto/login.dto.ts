@@ -13,7 +13,7 @@ export class LoginDto {
 
 export class MfaVerifyDto {
   @IsString()
-  userId: string;
+  challengeToken: string;
 
   @IsString()
   token: string;
